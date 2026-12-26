@@ -1,0 +1,27 @@
+{
+  "name": "goftar",
+  "version": "0.1.0",
+  "description": "Persian and English text to speech and speech to text with full control, on the computer itself: Node.js and browser",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "git+https://github.com/TejaratShayan/goftar.git", "directory": "js" },
+  "keywords": ["tts", "stt", "text-to-speech", "speech-to-text", "persian", "farsi", "voice", "webgpu"],
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "exports": {
+    ".": {
+      "browser": { "types": "./dist/browser.d.ts", "default": "./dist/browser.js" },
+      "node": { "types": "./dist/node.d.ts", "default": "./dist/node.js" },
+      "default": { "types": "./dist/browser.d.ts", "default": "./dist/browser.js" }
+    },
+    "./browser": { "types": "./dist/browser.d.ts", "default": "./dist/browser.js" },
+    "./node": { "types": "./dist/node.d.ts", "default": "./dist/node.js" }
+  },
+  "types": "./dist/node.d.ts",
+  "files": ["dist", "native"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/node.test.mjs"
+  },
+  "dependencies": { "koffi": "^3.5.1" },
+  "devDependencies": { "@types/node": "^24.0.0", "typescript": "^6.0.3" }
+}

@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = ["crates/goftar-core", "crates/goftar"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+# The models are far too slow to test without optimisation.
+[profile.dev]
+opt-level = 2
