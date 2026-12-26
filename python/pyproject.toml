@@ -1,0 +1,24 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "goftar"
+version = "0.1.0"
+description = "Persian and English text to speech and speech to text with full control, on the computer itself"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+keywords = ["tts", "stt", "text-to-speech", "speech-to-text", "persian", "farsi"]
+urls = { Repository = "https://github.com/TejaratShayan/goftar" }
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["goftar"]
+artifacts = ["goftar/*.dll", "goftar/*.so", "goftar/*.dylib"]
+[tool.hatch.build.targets.wheel.hooks.custom]
+
+[tool.ruff]
+line-length = 130
+lint.select = ["E", "F", "I", "UP", "B"]

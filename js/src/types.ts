@@ -95,27 +95,39 @@ export class GoftarError extends Error {
 
 export class Sound implements Samples {
   readonly rate = RATE
-  constructor(
-    readonly samples: Float32Array<ArrayBuffer>,
-    private readonly encode: (samples: Float32Array) => Uint8Array<ArrayBuffer>,
-  ) {}
+  constructor(readonly samples: Float32Array<ArrayBuffer>) {}
   get seconds(): number {
     return this.samples.length / RATE
   }
   /** A WAV file of 16 bits. */
   wav(): Uint8Array<ArrayBuffer> {
-    return this.encode(this.samples)
+    const size = this.samples.length * 2
+    const file = new DataView(new ArrayBuffer(44 + size))
+    const text = (at: number, letters: string) => [...letters].forEach((letter, i) => file.setUint8(at + i, letter.charCodeAt(0)))
+    text(0, 'RIFF')
+    file.setUint32(4, 36 + size, true)
+    text(8, 'WAVEfmt ')
+    file.setUint32(16, 16, true)
+    file.setUint16(20, 1, true) // PCM
+    file.setUint16(22, 1, true) // channel
+    file.setUint32(24, RATE, true)
+    file.setUint32(28, RATE * 2, true)
+    file.setUint16(32, 2, true)
+    file.setUint16(34, 16, true)
+    text(36, 'data')
+    file.setUint32(40, size, true)
+    this.samples.forEach((x, i) => file.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, x)) * 32767), true))
+    return new Uint8Array(file.buffer)
   }
 }
 export class Speech extends Sound {
-  constructor(
-    samples: Float32Array<ArrayBuffer>,
-    encode: (samples: Float32Array) => Uint8Array<ArrayBuffer>,
-    /** Each word of the text and when it is said. */
-    readonly words: Word[],
-    readonly report: Report,
-  ) {
-    super(samples, encode)
+  /** Each word of the text and when it is said. */
+  readonly words: Word[]
+  readonly report: Report
+  constructor(samples: Float32Array<ArrayBuffer>, told: Told) {
+    super(samples)
+    this.words = told.words
+    this.report = reportOf(told)
   }
 }
 
@@ -130,7 +142,7 @@ const renamed = (value: unknown, name: (key: string) => string): unknown =>
     ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [name(key), renamed(inner, name)]))
     : value
 
-export const reportOf = (told: Told): Report =>
+const reportOf = (told: Told): Report =>
   renamed(told.report, (key) => key.replace(/_(\w)/g, (_, letter: string) => letter.toUpperCase())) as Report
 
 /** The request of the library, whose names are written with `_`. Wishes that are undefined are left out. */

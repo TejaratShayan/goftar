@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/goftar-core", "crates/goftar"]
+members = ["crates/goftar-core", "crates/goftar", "crates/goftar-web"]
+default-members = ["crates/goftar-core", "crates/goftar"]
 
 [workspace.package]
 version = "0.1.0"

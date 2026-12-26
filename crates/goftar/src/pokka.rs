@@ -1,6 +1,10 @@
 //! Pokka 1.0 with phonemes between Persian words.
 
-use goftar_core::{audio::RATE, text::phonemes::for_pokka, Language};
+use goftar_core::{
+    audio::{check_rate, levels, percentile, resample, seconds, RATE},
+    text::phonemes::for_pokka,
+    Language,
+};
 use pokka_core::{apply_edge_fade, chunking::default_max_tokens, trim_chunk_silence, GenParams, PokkaFrontend, PokkaModel};
 
 pub const LATENT_SIZE: usize = 32;
@@ -13,6 +17,26 @@ const EDGE_FADE: usize = 120;
 /// A mark that is always a token of its own. Behind it, the space at the start of a text is kept.
 const MARK: &str = "،";
 const SPACE: &str = "Ġ";
+
+/// The part of a recording that makes a voice.
+pub fn clip_of(recording: &[f32], rate: u32) -> Result<Vec<f32>, String> {
+    check_rate(rate)?;
+    let clip = resample(recording, rate, RATE);
+    let from = speech_from(&clip);
+    let part = &clip[from..clip.len().min(from + (CLIP * f64::from(RATE)) as usize)];
+    if seconds(part) < 1.0 {
+        return Err("The clip of a voice needs at least one second of speech, better 3 to 5".into());
+    }
+    Ok(part.to_vec())
+}
+
+/// Where the speech of a clip starts, in samples: silence before it would take the place of the voice.
+fn speech_from(clip: &[f32]) -> usize {
+    let block = RATE as usize / 100;
+    let level = levels(clip, block);
+    let loud = percentile(&level, 0.95) - 30.0;
+    level.iter().position(|&db| db > loud).unwrap_or(0).saturating_sub(5) * block
+}
 
 /// One piece of a text, ready for the model.
 pub struct Piece {

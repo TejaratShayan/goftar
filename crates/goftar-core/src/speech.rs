@@ -129,7 +129,9 @@ pub struct Prepared {
     pub for_model: String,
 }
 
+/// Fails when a wish is out of range or a tag is not understood.
 pub fn prepare(text: &str, wishes: &Wishes) -> Result<Prepared, String> {
+    wishes.check()?;
     let language = wishes.language;
     let (sounds, spellings): (Vec<_>, Vec<_>) = wishes
         .pronunciations
@@ -251,7 +253,6 @@ pub struct Takes {
 }
 impl Takes {
     pub fn new(text: &str, wishes: Wishes) -> Result<Self, String> {
-        wishes.check()?;
         Ok(Self { prepared: prepare(text, &wishes)?, wishes, tried: 0, good: 0, best: None })
     }
     /// What the model reads.
@@ -337,7 +338,11 @@ fn finish(prepared: &Prepared, take: Take, wishes: &Wishes) -> Spoken {
     });
     report.speed = speed;
     let shaped = shape(&sound, &phrasing.paces, speed, &phrasing.splices(speed));
-    let place = |from: f64, to: f64| (shaped.heard_at(from), shaped.heard_at(to));
+    // A word is over where the silence after it starts; the recogniser often tells its end where the next one starts.
+    let place = |from: f64, to: f64| {
+        let silence = phrasing.rests.iter().map(|rest| rest.from).find(|&at| at > from && at <= to);
+        (shaped.heard_at(from), shaped.heard_at(silence.map_or(to, |at| (at - 0.001).max(from))))
+    };
     let words = if phrasing.places.is_empty() {
         heard.into_iter().map(|word| (word.text, (word.start, word.end))).collect::<Vec<_>>()
     } else {

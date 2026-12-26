@@ -1,10 +1,10 @@
 """Persian and English text to speech and speech to text with full control, on the computer itself.
 
-    from goftar import Goftar
+from goftar import Goftar
 
-    with Goftar() as goftar:
-        goftar.say("سلام! حالت چطوره؟", mood="happy").save("hello.wav")
-        print(goftar.transcribe("hello.wav").text)
+with Goftar() as goftar:
+    goftar.say("سلام! حالت چطوره؟", mood="happy").save("hello.wav")
+    print(goftar.transcribe("hello.wav").text)
 """
 
 from __future__ import annotations
@@ -140,7 +140,10 @@ class Goftar:
     def download(
         self, progress: Callable[[int, int], bool | None] | None = None, *, languages: Iterable[Language] = ("fa", "en")
     ) -> None:
-        """Gets the model files for these languages now. ``progress`` hears the bytes done and in all, and stops the download by returning False."""
+        """Gets the model files for these languages now.
+
+        ``progress`` hears the bytes done and in all, and stops the download by returning False.
+        """
         failed: list[BaseException] = []
 
         def report(done: int, total: int, _: object) -> int:
@@ -203,7 +206,9 @@ class Goftar:
         """Makes a recording, or the sound of another model, follow its text: rests, drawn-out words, tags, pitch and level."""
         fields = {name: value for name, value in locals().items() if name not in ("audio", "rate")}
         samples, rate = _samples(audio, rate)
-        return _speech(self._library.take(self._library.follow(self._handle, _wishes(fields), pointer(samples), len(samples), rate)))
+        return _speech(
+            self._library.take(self._library.follow(self._handle, _wishes(fields), pointer(samples), len(samples), rate))
+        )
 
     def transcribe(self, audio: Audio, *, rate: int | None = None, language: Language = "fa") -> Transcript:
         """Writes down what is said, and when each word is said. Long recordings are fine."""

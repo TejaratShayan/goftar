@@ -93,6 +93,14 @@ pub fn abruptness(sound: &[f32]) -> f64 {
 }
 
 /// Another sampling rate, by a windowed sinc; nothing above the lower of the two is let through.
+pub fn check_rate(rate: u32) -> Result<(), String> {
+    if (8_000..=192_000).contains(&rate) {
+        Ok(())
+    } else {
+        Err(format!("{rate} is not a sampling rate from 8000 to 192000"))
+    }
+}
+
 pub fn resample(sound: &[f32], from: u32, to: u32) -> Vec<f32> {
     const TAPS: i64 = 24;
     if from == to || sound.is_empty() {

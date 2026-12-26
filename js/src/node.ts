@@ -15,9 +15,7 @@ import koffi from 'koffi'
 import {
   GoftarError,
   RATE,
-  reportOf,
   requestOf,
-  Sound,
   Speech as PlainSpeech,
   type DownloadOptions,
   type Language,
@@ -72,13 +70,10 @@ function open() {
     removeVoice: f<(goftar: Pointer, request: string) => Pointer>('void *goftar_remove_voice(void *goftar, const char *request)'),
     voices: f<(goftar: Pointer) => Pointer>('void *goftar_voices(void *goftar)'),
     readWav: f<(file: Uint8Array, size: number) => Pointer>('void *goftar_read_wav(const uint8_t *bytes, size_t count)'),
-    writeWav: f<(sound: Float32Array, count: number) => Pointer>('void *goftar_write_wav(const float *sound, size_t count)'),
     resultError: f<(result: Pointer) => string | null>('const char *goftar_result_error(void *result)'),
     resultJson: f<(result: Pointer) => string>('const char *goftar_result_json(void *result)'),
     resultSound: f<(result: Pointer) => Pointer>('void *goftar_result_sound(void *result)'),
     resultCount: f<(result: Pointer) => number>('size_t goftar_result_count(void *result)'),
-    resultBytes: f<(result: Pointer) => Pointer>('void *goftar_result_bytes(void *result)'),
-    resultSize: f<(result: Pointer) => number>('size_t goftar_result_size(void *result)'),
     resultFree: f<(result: Pointer) => void>('void goftar_result_free(void *result)'),
   }
 }
@@ -89,21 +84,17 @@ export const version = (): string => library().version()
 
 /** Copies what a call gave back, and frees it. */
 function take(result: Pointer) {
-  const { resultError, resultJson, resultSound, resultCount, resultBytes, resultSize, resultFree } = library()
-  const copied = (pointer: Pointer, size: number) => (size ? koffi.view(pointer, size).slice(0) : new ArrayBuffer(0)) as ArrayBuffer
+  const { resultError, resultJson, resultSound, resultCount, resultFree } = library()
   try {
     const error = resultError(result)
     if (error) throw new GoftarError(error)
-    return {
-      told: JSON.parse(resultJson(result)) as unknown,
-      sound: new Float32Array(copied(resultSound(result), resultCount(result) * 4)),
-      bytes: new Uint8Array(copied(resultBytes(result), resultSize(result))),
-    }
+    const size = resultCount(result) * Float32Array.BYTES_PER_ELEMENT
+    const sound = size ? koffi.view(resultSound(result), size).slice(0) : new ArrayBuffer(0)
+    return { told: JSON.parse(resultJson(result)) as unknown, sound: new Float32Array(sound as ArrayBuffer) }
   } finally {
     resultFree(result)
   }
 }
-const encode = (samples: Float32Array) => take(library().writeWav(samples, samples.length)).bytes
 
 async function samplesOf(audio: Audio): Promise<Samples> {
   if (typeof audio === 'string' || audio instanceof URL) audio = await readFile(audio)
@@ -189,13 +180,13 @@ export class Goftar {
   /** Says a text. */
   async say(text: string, wishes: Wishes = {}): Promise<Speech> {
     const { told, sound } = await this.#call(library().say, this.#handle, requestOf(text, wishes))
-    return new Speech(sound, encode, (told as Told).words, reportOf(told as Told))
+    return new Speech(sound, told as Told)
   }
 
   /** Makes a recording, or the sound of another model, follow its text: rests, drawn-out words, tags, pitch and level. */
   async follow(text: string, audio: Audio, manner: Manner = {}): Promise<Speech> {
     const { told, sound } = await this.#hear(library().follow, requestOf(text, manner), audio)
-    return new Speech(sound, encode, (told as Told).words, reportOf(told as Told))
+    return new Speech(sound, told as Told)
   }
 
   /** Writes down what is said, and when each word is said. Long recordings are fine. */
@@ -219,4 +210,3 @@ export class Goftar {
     if (this.#closed) throw new GoftarError('Goftar is closed')
   }
 }
-export { Sound }

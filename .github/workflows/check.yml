@@ -1,0 +1,36 @@
+name: check
+on:
+  push: { branches: [main] }
+  pull_request:
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo test --locked -p goftar-core
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --release
+      - uses: actions/setup-go@v6
+        with: { go-version: stable, cache-dependency-path: go/go.sum }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: astral-sh/setup-uv@v7
+      - uses: dart-lang/setup-dart@v1
+      - name: Go
+        working-directory: go
+        run: test -z "$(gofmt -l .)" && go vet ./... && GOFTAR_LIBRARY=$PWD/../target/release/libgoftar.so go test ./...
+      - name: Node.js
+        working-directory: js
+        run: npm ci && npm test
+      - name: Python
+        working-directory: python
+        run: uv run ruff check && uv run ruff format --check && uv run pytest
+      - name: Dart
+        working-directory: dart
+        run: dart pub get && dart format --output none --set-exit-if-changed . && dart analyze && dart test

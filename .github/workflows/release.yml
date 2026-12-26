@@ -1,0 +1,76 @@
+name: release
+on:
+  push: { tags: ["v*"] }
+  workflow_dispatch:
+jobs:
+  library:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: goftar-windows-x64.dll, built: goftar.dll, node: win32-x64, wheel: win_amd64 }
+          - { os: ubuntu-22.04, name: goftar-linux-x64.so, built: libgoftar.so, node: linux-x64, wheel: manylinux_2_35_x86_64 }
+          - { os: ubuntu-22.04-arm, name: goftar-linux-arm64.so, built: libgoftar.so, node: linux-arm64, wheel: manylinux_2_35_aarch64 }
+          - { os: macos-latest, name: goftar-macos-arm64.dylib, built: libgoftar.dylib, node: darwin-arm64, wheel: macosx_11_0_arm64 }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    env: { MACOSX_DEPLOYMENT_TARGET: "11.0" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - run: cargo build --locked --release
+      - name: Python wheel with the library in it
+        working-directory: python
+        env: { GOFTAR_PLATFORM: "${{ matrix.wheel }}" }
+        run: cp ../target/release/${{ matrix.built }} goftar/ && uv run pytest && uv build --wheel --out-dir ../out
+      - run: cp target/release/${{ matrix.built }} out/${{ matrix.name }} && mkdir -p native/${{ matrix.node }} && cp target/release/${{ matrix.built }} native/${{ matrix.node }}/
+      - uses: actions/upload-artifact@v4
+        with: { name: "out-${{ matrix.node }}", path: out/*, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: "native-${{ matrix.node }}", path: native, if-no-files-found: error }
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup target add aarch64-linux-android
+      - name: Build with the NDK that the machine has
+        run: |
+          tools=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$tools/aarch64-linux-android24-clang
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS=-Clink-arg=-Wl,-z,max-page-size=16384
+          export CC_aarch64_linux_android=$tools/aarch64-linux-android24-clang AR_aarch64_linux_android=$tools/llvm-ar
+          cargo build --locked --release -p goftar --target aarch64-linux-android
+          mkdir out && cp target/aarch64-linux-android/release/libgoftar.so out/goftar-android-arm64.so
+      - uses: actions/upload-artifact@v4
+        with: { name: out-android, path: out/*, if-no-files-found: error }
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with: { tool: wasm-bindgen-cli@0.2.129 }
+      - run: bash crates/goftar-web/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: wasm, path: js/dist/wasm, if-no-files-found: error }
+  publish:
+    needs: [library, android, browser]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v5
+        with: { pattern: out-*, merge-multiple: true, path: files }
+      - uses: actions/download-artifact@v5
+        with: { pattern: native-*, merge-multiple: true, path: js/native }
+      - uses: actions/download-artifact@v5
+        with: { name: wasm, path: js/dist/wasm }
+      - name: One package for Node.js and the browser
+        working-directory: js
+        run: cp ../LICENSE ../NOTICE.md . && npm ci && npm test && npm pack --pack-destination ../files
+      - run: cp crates/goftar/include/goftar.h NOTICE.md files/ && cd files && sha256sum * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt . && ls -l
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: gh release create "$GITHUB_REF_NAME" files/* --title "$GITHUB_REF_NAME" --generate-notes
+        env: { GH_TOKEN: "${{ github.token }}" }

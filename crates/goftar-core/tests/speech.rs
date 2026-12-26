@@ -89,9 +89,12 @@ fn a_rest_that_the_voice_ran_through_is_told_and_not_cut_into_the_words() {
 #[test]
 fn a_break_of_the_text_is_as_long_as_it_says() {
     let wishes = Wishes { takes: 1, rests: 0.0, ..Wishes::default() };
-    let length = |text: &str| seconds(&say(text, &wishes, &Hummer::default(), Some(&ears(0))).unwrap().sound);
-    let more = length("صبر کن<break time=\"1s\"/>. من هم میام.") - length(TEXT);
+    let said = |text: &str| say(text, &wishes, &Hummer::default(), Some(&ears(0))).unwrap();
+    let (with, without) = (said("صبر کن<break time=\"1s\"/>. من هم میام."), said(TEXT));
+    let more = seconds(&with.sound) - seconds(&without.sound);
     assert!((0.7..1.1).contains(&more), "{more}");
+    let gap = with.words[2].start - with.words[1].end;
+    assert!(gap > 0.9, "the word before the silence is over when it starts, but only {gap} s are between them");
 }
 
 #[test]

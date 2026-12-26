@@ -6,3 +6,8 @@ __pycache__/
 *.egg-info/
 .venv/
 *.wav
+goftar.dll
+libgoftar.*
+js/native/
+js/LICENSE
+js/NOTICE.md

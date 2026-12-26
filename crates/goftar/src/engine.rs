@@ -1,12 +1,11 @@
-use crate::{models, pokka, tinyasr::TinyAsr};
+use crate::{download::download, models, pokka, tinyasr::TinyAsr, Say};
 use goftar_core::{
-    audio::{levels, percentile, resample, seconds, RATE},
-    speech::{self, Listener, Speaker, Spoken, Wishes},
+    audio::{resample, RATE},
+    speech::{self, Listener, Speaker, Spoken},
     HeardWord, Language, Mood,
 };
 use pokka_core::{mimi::MimiEncoder, PokkaFrontend, PokkaModel};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -18,32 +17,6 @@ pub struct Options {
     pub models: Option<PathBuf>,
     /// Never use the internet: a file that is missing is an error.
     pub offline: bool,
-}
-
-/// What to say, by whom and how.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(try_from = "Map<String, Value>")]
-pub struct Say {
-    pub text: String,
-    /// A voice that was added, or one of [`Goftar::voices`].
-    pub voice: Option<String>,
-    /// Whether takes are checked by the recogniser. Without it no rest and no tag of the text can be placed.
-    pub check: bool,
-    pub wishes: Wishes,
-}
-/// All fields stand side by side in the JSON. Serde's `flatten` would do that too, but it lets misspelt names pass.
-impl TryFrom<Map<String, Value>> for Say {
-    type Error = serde_json::Error;
-    fn try_from(mut fields: Map<String, Value>) -> Result<Self, Self::Error> {
-        let mut take = |name: &str| fields.remove(name).unwrap_or(Value::Null);
-        let (text, voice, check) = (take("text"), take("voice"), take("check"));
-        Ok(Self {
-            text: serde_json::from_value(text)?,
-            voice: serde_json::from_value(voice)?,
-            check: serde_json::from_value::<Option<bool>>(check)?.unwrap_or(true),
-            wishes: serde_json::from_value(Value::Object(fields))?,
-        })
-    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -72,18 +45,11 @@ pub struct Goftar {
     busy: Mutex<()>,
 }
 
-fn default_voice(language: Language) -> &'static str {
-    match language {
-        Language::Fa => "fa",
-        Language::En => "en-us-f2",
-    }
-}
-
 impl Goftar {
     /// Loads nothing yet.
     pub fn new(options: Options) -> Self {
         Self {
-            folder: options.models.unwrap_or_else(models::default_folder),
+            folder: options.models.unwrap_or_else(crate::download::default_folder),
             offline: options.offline,
             pokka: OnceLock::new(),
             listeners: Mutex::default(),
@@ -96,7 +62,7 @@ impl Goftar {
     pub fn download(&self, languages: &[Language], report: &mut dyn FnMut(u64, u64) -> bool) -> Result<(), String> {
         let mut files = models::speaking();
         for &language in languages {
-            files.extend(models::listening(language).into_iter().chain(models::preset(default_voice(language))));
+            files.extend(models::listening(language).into_iter().chain(models::preset(models::default_voice(language))));
         }
         files.sort_by(|a, b| a.name.cmp(&b.name));
         files.dedup_by(|a, b| a.name == b.name);
@@ -110,7 +76,7 @@ impl Goftar {
                 None => Ok(()),
             };
         }
-        models::download(&self.folder, files, report)
+        download(&self.folder, files, report)
     }
 
     fn pokka(&self) -> Result<&Pokka, String> {
@@ -151,17 +117,9 @@ impl Goftar {
         if name.trim().is_empty() {
             return Err("A voice needs a name".into());
         }
-        if !(8_000..=192_000).contains(&rate) {
-            return Err(format!("{rate} is not a sampling rate from 8000 to 192000"));
-        }
-        let clip = resample(clip, rate, RATE);
-        let from = speech_from(&clip);
-        let part = &clip[from..clip.len().min(from + (pokka::CLIP * f64::from(RATE)) as usize)];
-        if seconds(part) < 1.0 {
-            return Err("The clip of a voice needs at least one second of speech, better 3 to 5".into());
-        }
+        let part = pokka::clip_of(clip, rate)?;
         let _work = self.work();
-        let latents = self.pokka()?.encoder.encode(part)?;
+        let latents = self.pokka()?.encoder.encode(&part)?;
         self.keep(name, mood, latents);
         Ok(())
     }
@@ -222,7 +180,7 @@ impl Goftar {
         speech::prepare(&say.text, &say.wishes)?;
         let _work = self.work();
         let pokka = self.pokka()?;
-        let voice = self.voice(say.voice.as_deref().unwrap_or(default_voice(language)), say.wishes.mood, pokka)?;
+        let voice = self.voice(say.voice.as_deref().unwrap_or(models::default_voice(language)), say.wishes.mood, pokka)?;
         let speaker = PokkaSpeaker { pokka, voice: &voice, language };
         let listener = Ears { goftar: self, language };
         speech::say(&say.text, &say.wishes, &speaker, say.check.then_some(&listener as &dyn Listener))
@@ -230,9 +188,7 @@ impl Goftar {
 
     /// The words of a recording and when each is said. Long recordings are fine.
     pub fn transcribe(&self, sound: &[f32], rate: u32, language: Language) -> Result<Vec<HeardWord>, String> {
-        if !(8_000..=192_000).contains(&rate) {
-            return Err(format!("{rate} is not a sampling rate from 8000 to 192000"));
-        }
+        goftar_core::audio::check_rate(rate)?;
         let _work = self.work();
         self.listen(&resample(sound, rate, RATE), language)
     }
@@ -242,14 +198,6 @@ impl Goftar {
         let heard = self.transcribe(sound, rate, say.wishes.language)?;
         speech::follow(&say.text, &say.wishes, resample(sound, rate, RATE), heard)
     }
-}
-
-/// Where the speech of a clip starts, in samples: silence before it would take the place of the voice.
-fn speech_from(clip: &[f32]) -> usize {
-    let block = RATE as usize / 100;
-    let level = levels(clip, block);
-    let loud = percentile(&level, 0.95) - 30.0;
-    level.iter().position(|&db| db > loud).unwrap_or(0).saturating_sub(5) * block
 }
 
 struct PokkaSpeaker<'a> {
