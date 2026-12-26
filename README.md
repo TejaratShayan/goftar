@@ -1,5 +1,7 @@
 # Goftar گفتار
 
+![Goftar: Persian and English speech for your program, on the computer itself](docs/images/hero.png)
+
 Persian and English **text to speech** and **speech to text** for your program, on the computer itself: no server, no key, no price per word.
 One engine, the same functions in **Python, Node.js / TypeScript, the browser, Go, Dart / Flutter and C**.
 
@@ -9,11 +11,13 @@ One engine, the same functions in **Python, Node.js / TypeScript, the browser, G
 from goftar import Goftar
 
 with Goftar() as goftar:
-    speech = goftar.say('صبر کن<break time="800ms"/> <prosody rate="70%">آروم</prosody> بیا.', speed=0.95)
-    speech.save("wait.wav")
+    speech = goftar.say('در را باز کرد.<break time="1200ms"/> <prosody rate="70%">هیچ‌کس</prosody> آنجا نبود.')
+    speech.save("door.wav")
     print(speech.words)                             # when each word is said
-    print(goftar.transcribe("wait.wav").text)       # speech to text
+    print(goftar.transcribe("door.wav").text)       # speech to text
 ```
+
+![The same sentence without and with tags: the silence and the slow word can be seen in the sound](docs/images/control-en.png)
 
 ## What it can do
 
@@ -26,7 +30,11 @@ with Goftar() as goftar:
 - **`follow`** does the same for a recording, or for the speech of any other service: it places rests, tags, pitch and level on it.
 - **Speech to text** in Persian and English, for recordings of any length.
 
+![Several takes are made, a recogniser hears each, and the best one comes with a report](docs/images/checked-en.png)
+
 ## Get it
+
+![Python, Node.js, the browser, Go, Dart and C: one engine, the same functions](docs/images/languages-en.png)
 
 The packages are in the [releases](https://github.com/TejaratShayan/goftar/releases). The models, about 530 MB for one language and 560 MB for both, are downloaded at the first use and shared by all programs.
 

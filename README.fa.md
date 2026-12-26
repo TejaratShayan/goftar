@@ -2,6 +2,8 @@
 
 # گفتار
 
+![گفتار: گفتار فارسی و انگلیسی برای برنامهٔ شما، روی خود دستگاه](docs/images/hero.png)
+
 **متن به گفتار** و **گفتار به متن** فارسی و انگلیسی برای برنامهٔ شما، روی خود دستگاه: بدون سرور، بدون کلید و بدون هزینه برای هر کلمه.
 یک موتور، با همان تابع‌ها در **Python، ‏Node.js و TypeScript، مرورگر، Go، ‏Dart و Flutter، و C**.
 
@@ -13,13 +15,15 @@
 from goftar import Goftar
 
 with Goftar() as goftar:
-    speech = goftar.say('صبر کن<break time="800ms"/> <prosody rate="70%">آروم</prosody> بیا.')
-    speech.save("wait.wav")
+    speech = goftar.say('در را باز کرد.<break time="1200ms"/> <prosody rate="70%">هیچ‌کس</prosody> آنجا نبود.')
+    speech.save("door.wav")
     print(speech.words)                          # زمان هر کلمه
-    print(goftar.transcribe("wait.wav").text)    # گفتار به متن
+    print(goftar.transcribe("door.wav").text)    # گفتار به متن
 ```
 
 <div dir="rtl">
+
+![یک جمله بدون تگ و با تگ: مکث و کلمهٔ آرام در موج صدا دیده می‌شود](docs/images/control-fa.png)
 
 ## چه می‌کند
 
@@ -31,7 +35,11 @@ with Goftar() as goftar:
 - **زمان هر کلمه** برای زیرنویس و همراهی متن با صدا.
 - **`follow`:** همین مکث‌ها، تگ‌ها و لحن را روی صدای ضبط‌شده یا خروجی هر سرویس دیگری می‌گذارد.
 
+![چند برداشت ساخته می‌شود، مدل تشخیص گفتار هرکدام را می‌شنود و بهترین با گزارش برمی‌گردد](docs/images/checked-fa.png)
+
 ## نصب
+
+![Python، ‏Node.js، مرورگر، Go، ‏Dart و C: یک موتور، همان تابع‌ها](docs/images/languages-fa.png)
 
 بسته‌ها در [Releases](https://github.com/TejaratShayan/goftar/releases) هستند. مدل‌ها بار اول خودکار دانلود می‌شوند: حدود ۵۳۰ مگابایت برای یک زبان و ۵۶۰ مگابایت برای هر دو.
 

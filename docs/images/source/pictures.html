@@ -1,0 +1,91 @@
+<!doctype html>
+<!-- The pictures of the README. One is drawn at a time: pictures.html?hero, ?control-en, ?control-fa, ?checked-en, ?checked-fa, ?languages-en, ?languages-fa
+     chrome --headless --allow-file-access-from-files --force-device-scale-factor=2 --window-size=1200,H --screenshot=NAME.png "file:///…/pictures.html?NAME" -->
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: V; src: url(Vazirmatn-FD-Regular.woff2); font-weight: 400 }
+  @font-face { font-family: V; src: url(Vazirmatn-FD-Bold.woff2); font-weight: 700 }
+  @font-face { font-family: V; src: url(Vazirmatn-FD-ExtraBold.woff2); font-weight: 800 }
+  :root { --lapis: #1b3a8a; --deep: #14296a; --sky: #dfe8fb; --turquoise: #0f9d8f; --marigold: #f4a91f; --ink: #16213f; --soft: #56627f }
+  * { box-sizing: border-box; margin: 0 }
+  body { width: 1200px; font: 400 22px/1.6 V, sans-serif; color: var(--ink); background: #f5f8fe }
+  svg { display: block; overflow: visible }
+  code, .code { font: 400 21px/1.9 Consolas, V, monospace }
+  .page { padding: 48px 56px }
+  h2 { font-size: 32px; line-height: 1.4; font-weight: 800; margin-bottom: 28px }
+  .hero { background: var(--lapis); color: #fff; height: 460px; padding: 44px 64px 0; position: relative; overflow: hidden }
+  .hero h1 { font-size: 92px; line-height: 1.25; font-weight: 800 }
+  .hero .top { display: flex; justify-content: space-between; align-items: center; direction: rtl }
+  .hero p { font-size: 25px; line-height: 1.7; color: var(--sky) }
+  .take { background: #fff; border-radius: 14px; padding: 20px 28px 16px }
+  .take + .take { margin-top: 20px }
+  .tag { color: var(--turquoise); font-weight: 700 } .slow { color: #b06f00; font-weight: 700 }
+  .flow { display: grid; grid-template-columns: 250px 70px 1fr 70px 270px; align-items: center }
+  .box { background: #fff; border-radius: 14px; padding: 18px 22px }
+  .best { background: var(--lapis); color: #fff }
+  .takes { display: grid; gap: 14px } .takes .box { display: grid; grid-template-columns: 180px 1fr; align-items: center; gap: 20px; white-space: nowrap }
+  .no { color: #b3261e; font-weight: 700 } .yes { color: #0a7a6f; font-weight: 700 }
+  dl { display: grid; grid-template-columns: auto auto; gap: 2px 14px; font: 400 19px/1.9 Consolas, monospace } dd { font-weight: 700; text-align: end }
+  .arrow { width: 44px; margin: auto } .rtl .arrow { transform: scaleX(-1) }
+  small { font-size: 19px; color: var(--soft) } .best small { color: var(--sky) }
+  .cards { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px } .cards .box { direction: ltr } .cards b { display: block; font-size: 23px }
+  .cards code { font-size: 18px; line-height: 1.7; white-space: pre; color: var(--deep) }
+  .core { background: var(--lapis); color: #fff; border-radius: 14px; padding: 18px 28px; margin-top: 16px; display: flex; justify-content: space-between; align-items: center }
+</style>
+<body></body>
+<script src="speech.js"></script>
+<script>
+const [name, language = 'en'] = location.search.slice(1).split('-')
+const fa = language === 'fa'
+const say = (en, persian) => (fa ? persian : en)
+// Persian is read from the right, so time goes that way too.
+const wave = ({ env }, { width, height, scale, color }) => {
+  const step = 3, bar = scale * step / 100, top = Math.max(...env)
+  let bars = ''
+  for (let i = 0; i < env.length; i += step) {
+    const loud = Math.max(...env.slice(i, i + step)) / top, h = Math.max(3, Math.sqrt(loud) ** 1.4 * height)
+    bars += `<rect x="${width - (i / 100) * scale - bar}" y="${(height - h) / 2}" width="${bar * 0.62}" height="${h}" rx="${bar * 0.31}" fill="${color(i / 100)}"/>`
+  }
+  return bars
+}
+const arrow = '<svg class="arrow" viewBox="0 0 44 24"><path d="M2 12h38M30 3l10 9-10 9" fill="none" stroke="#1b3a8a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+
+const pictures = {
+  hero() {
+    const { hero } = speech, width = 1072, scale = width / hero.seconds
+    const phrases = [['سلام،', 0, 0.74], ['من گفتارم؛', 0.74, 1.6], ['متن را می‌خوانم', 1.6, 2.68], ['و حرف را می‌نویسم.', 2.68, hero.seconds]]
+    const color = (t) => ['#fff', '#f4a91f', '#7fe3d6', '#fff'][phrases.findIndex(([, a, b]) => t >= a && t < b)] ?? '#fff'
+    return `<div class="hero"><div class="top"><h1>گفتار</h1><div style="direction:ltr;text-align:left"><p style="font-size:44px;font-weight:800;color:#fff;line-height:1.3">Goftar</p>
+      <p>Persian and English speech for your program,<br>on the computer itself</p></div></div>
+      <svg width="${width}" height="200" style="margin-top:18px">${wave(hero, { width, height: 150, scale, color })}
+      ${phrases.map(([text, a, b]) => `<text x="${width - ((a + b) / 2) * scale}" y="192" text-anchor="middle" direction="rtl" font-size="27" font-weight="700" fill="${color(a)}">${text}</text>`).join('')}</svg></div>`
+  },
+  control() {
+    const scale = 270, width = 1032, height = 104, { plain, tags } = speech
+    const x = (t) => width - t * scale, rest = [1.0, 2.34], slow = [2.34, 2.78]
+    const mark = ([a, b], text, color) => `<path d="M${x(a) - 3} 122v10H${x(b) + 3}v-10" fill="none" stroke="${color}" stroke-width="3"/><text x="${(x(a) + x(b)) / 2}" y="164" text-anchor="middle" font-size="21" font-weight="700" fill="${color}" direction="${fa ? 'rtl' : 'ltr'}">${text}</text>`
+    const inside = ([a, b], t) => t >= a && t < b
+    return `<div class="page"><h2>${say('Write how it should be said, inside of the text', 'بنویسید چطور گفته شود، داخل خودِ متن')}</h2>
+      <div class="take"><div class="code" dir="rtl">در را باز کرد. هیچ‌کس آنجا نبود.</div><svg width="${width}" height="${height}">${wave(plain, { width, height, scale, color: () => '#8fa3d1' })}</svg></div>
+      <div class="take"><div class="code" dir="rtl">در را باز کرد.<bdi class="tag" dir="ltr">&lt;break time="1200ms"/&gt;</bdi> <bdi class="slow" dir="ltr">&lt;prosody rate="70%"&gt;</bdi>هیچ‌کس<bdi class="slow" dir="ltr">&lt;/prosody&gt;</bdi> آنجا نبود.</div>
+      <svg width="${width}" height="172">${wave(tags, { width, height, scale, color: (t) => (inside(rest, t) ? '#0f9d8f' : inside(slow, t) ? '#f4a91f' : '#1b3a8a') })}
+      ${mark(rest, say('the silence you asked for', 'مکثی که خواستید'), '#0f9d8f')}${mark(slow, say('said slower', 'آرام‌تر'), '#b06f00')}</svg></div></div>`
+  },
+  checked() {
+    const said = { env: speech.plain.env.slice(142) } // «هیچ‌کس آنجا نبود»
+    const take = (heard, good) => `<div class="box"><svg width="180" height="46" viewBox="0 0 180 46">${wave(said, { width: 180, height: 46, scale: 128, color: () => (good ? '#1b3a8a' : '#a9b6d6') })}</svg><div dir="rtl">${heard}</div></div>`
+    return `<div class="page"><h2>${say('Every take is heard before you get it', 'هر برداشت پیش از رسیدن به شما شنیده می‌شود')}</h2><div class="flow">
+      <div class="box"><small>${say('Your text', 'متن شما')}</small><div dir="rtl" style="font-weight:700">هیچ‌کس آنجا نبود.</div></div>${arrow}
+      <div class="takes"><small>${say('Several takes, and what a recogniser hears in each', 'چند برداشت، و آنچه از هرکدام شنیده می‌شود')}</small>
+      ${take('هیچ‌کس <span class="no">اینجا بود</span>')}${take('هیچ‌کس آنجا نبود <span class="yes">✓</span>', true)}${take('هیچ‌کس آنجا <span class="no">…</span>')}</div>${arrow}
+      <div class="box best"><small>${say('The best, with a report', 'بهترین برداشت، با گزارش')}</small><dl dir="ltr"><dt>sound</dt><dd>true</dd><dt>accuracy</dt><dd>1.0</dd><dt>missed_rests</dt><dd>0</dd><dt>hiss</dt><dd>false</dd></dl></div></div></div>`
+  },
+  languages() {
+    const cards = [['Python', 'goftar.say("سلام")'], ['Node.js, TypeScript', "await goftar.say('سلام')"], ['Browser', "await goftar.say('سلام')"], ['Go', 'g.Say("سلام", goftar.Wishes{})'], ['Dart, Flutter', "await goftar.say('سلام')"], ['C', 'goftar_say(…)']]
+    return `<div class="page"><h2>${say('One engine, the same functions everywhere', 'یک موتور، همان تابع‌ها در همه‌جا')}</h2><div class="cards">${cards.map(([title, code]) => `<div class="box"><b>${title}</b><code>${code}</code></div>`).join('')}</div>
+      <div class="core"><b>${say('Text to speech, speech to text, and control of both', 'متن به گفتار، گفتار به متن، و کنترل هر دو')}</b><span>${say('On the device: no server, no key', 'روی خود دستگاه: بدون سرور و کلید')}</span></div></div>`
+  },
+}
+document.body.innerHTML = pictures[name]()
+if (fa) { document.body.dir = 'rtl'; document.body.classList.add('rtl') }
+</script>
