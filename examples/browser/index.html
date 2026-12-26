@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>گفتار در مرورگر</title>
+    <style>
+      body { font: 1.1rem/1.8 system-ui; max-width: 40rem; margin: 2rem auto; padding: 0 1rem }
+      textarea { font: inherit; width: 100%; box-sizing: border-box }
+      button { font: inherit; padding: 0.3rem 1.2rem }
+      progress { width: 100% }
+      section { margin-block: 2rem }
+    </style>
+  </head>
+  <body>
+    <h1>گفتار در مرورگر</h1>
+    <p>همه چیز روی همین دستگاه انجام می‌شود و چیزی فرستاده نمی‌شود. بار اول حدود ۵۳۰ مگابایت دانلود می‌شود.</p>
+    <p role="status" id="state"></p>
+    <progress id="bar" hidden></progress>
+    <section>
+      <label for="text">متن</label>
+      <textarea id="text" rows="4">سلام! حالت چطوره؟ امروز هوا خیلی خوبه.</textarea>
+      <button id="say">بگو</button>
+      <button id="stop" disabled>بس است</button>
+    </section>
+    <section>
+      <label for="file">صدایی که باید نوشته شود</label>
+      <input type="file" id="file" accept="audio/*" />
+      <p id="heard"></p>
+    </section>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

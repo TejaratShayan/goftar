@@ -24,7 +24,19 @@ int main(void) {
 }
 ```
 
+While it is still being made ([what differs](reference.md#streams)):
+
+```c
+static int hear(GoftarResult *part, void *speaker) {
+    play(speaker, goftar_result_sound(part), goftar_result_count(part)); /* yours */
+    goftar_result_free(part);
+    return 1; /* 0 stops */
+}
+goftar_result_free(goftar_stream(goftar, "{\"text\": \"…\", \"check\": false}", hear, speaker));
+```
+
 - Every `GoftarResult` is freed once, after its texts and sounds were copied or used.
 - `pronunciations` is a list here: `[{"word": "کدوی", "use": "/kæduje/"}]`.
 - A call takes seconds. Make it in a thread of its own; the same `Goftar` may be used by several.
+- The function given to `goftar_stream` may not call the same `Goftar`; it waits for the stream.
 - Nothing may run any more when `goftar_close` is called.

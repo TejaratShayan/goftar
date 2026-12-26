@@ -20,6 +20,7 @@ var native struct {
 	close       func(goftar uintptr)
 	download    func(goftar uintptr, request string, progress uintptr, context uintptr) uintptr
 	say         func(goftar uintptr, request string) uintptr
+	stream      func(goftar uintptr, request string, hear uintptr, context uintptr) uintptr
 	follow      func(goftar uintptr, request string, sound *float32, count uintptr, rate uint32) uintptr
 	transcribe  func(goftar uintptr, request string, sound *float32, count uintptr, rate uint32) uintptr
 	addVoice    func(goftar uintptr, request string, clip *float32, count uintptr, rate uint32) uintptr
@@ -53,6 +54,7 @@ var load = sync.OnceValue(func() error {
 		"close":        &native.close,
 		"download":     &native.download,
 		"say":          &native.say,
+		"stream":       &native.stream,
 		"follow":       &native.follow,
 		"transcribe":   &native.transcribe,
 		"add_voice":    &native.addVoice,

@@ -1,7 +1,7 @@
 use crate::{download::download, models, pokka, tinyasr::TinyAsr, Say};
 use goftar_core::{
     audio::{resample, RATE},
-    speech::{self, Listener, Speaker, Spoken},
+    speech::{self, Listener, Report, Speaker, Spoken, Takes},
     HeardWord, Language, Mood,
 };
 use pokka_core::{mimi::MimiEncoder, PokkaFrontend, PokkaModel};
@@ -184,6 +184,44 @@ impl Goftar {
         let speaker = PokkaSpeaker { pokka, voice: &voice, language };
         let listener = Ears { goftar: self, language };
         speech::say(&say.text, &say.wishes, &speaker, say.check.then_some(&listener as &dyn Listener))
+    }
+
+    /// Says a text part by part, so that it can be played while the rest is being made; `each` returns false to stop.
+    ///
+    /// A part is a sentence that was checked and shaped as [`Goftar::say`] does it. Without `check` the parts are what the model has just
+    /// made, a fraction of a second each and in one take; Goftar may not be called from `each` then.
+    pub fn stream(&self, say: &Say, each: &mut dyn FnMut(Spoken) -> bool) -> Result<(), String> {
+        let language = say.wishes.language;
+        let parts = Takes::parts(&say.text, &say.wishes)?;
+        if !say.check {
+            say.wishes.check_live()?;
+        }
+        let (pokka, voice) = {
+            let _work = self.work();
+            let pokka = self.pokka()?;
+            (pokka, self.voice(say.voice.as_deref().unwrap_or(models::default_voice(language)), say.wishes.mood, pokka)?)
+        };
+        let speaker = PokkaSpeaker { pokka, voice: &voice, language };
+        let listener = Ears { goftar: self, language };
+        for takes in parts {
+            let goes_on = if say.check {
+                let work = self.work();
+                let spoken = takes.run(&speaker, Some(&listener))?;
+                drop(work);
+                each(spoken)
+            } else {
+                let _work = self.work();
+                let seed = say.wishes.seed;
+                let mut tell =
+                    |sound: Vec<f32>| sound.is_empty() || each(Spoken { sound, words: Vec::new(), report: Report::live(seed) });
+                pokka::speak_live((&pokka.model, &pokka.frontend), &voice, takes.for_model(), language, seed, &mut tell)
+                    && tell(takes.rest())
+            };
+            if !goes_on {
+                break;
+            }
+        }
+        Ok(())
     }
 
     /// The words of a recording and when each is said. Long recordings are fine.

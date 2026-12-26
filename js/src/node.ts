@@ -12,6 +12,7 @@ import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import koffi from 'koffi'
+import { parts } from './parts.js'
 import {
   GoftarError,
   RATE,
@@ -56,14 +57,17 @@ function libraryPath(): string {
 function open() {
   const library = koffi.load(libraryPath())
   const progress = koffi.proto('int GoftarProgress(uint64_t done, uint64_t total, void *context)')
+  const hear = koffi.proto('int GoftarHear(void *part, void *context)')
   const f = <T>(declaration: string) => library.func(declaration) as unknown as T
   return {
     progress: koffi.pointer(progress),
+    hear: koffi.pointer(hear),
     version: f<() => string>('const char *goftar_version()'),
     open: f<(options: string, error: [Pointer]) => Pointer>('void *goftar_open(const char *options, _Out_ void **error)'),
     close: f<(goftar: Pointer) => void>('void goftar_close(void *goftar)'),
     download: f<Native<[Pointer, string, unknown, null]>>('void *goftar_download(void *goftar, const char *request, GoftarProgress *progress, void *context)'),
     say: f<Native<[Pointer, string]>>('void *goftar_say(void *goftar, const char *request)'),
+    stream: f<Native<[Pointer, string, unknown, null]>>('void *goftar_stream(void *goftar, const char *request, GoftarHear *hear, void *context)'),
     follow: f<Hearing>('void *goftar_follow(void *goftar, const char *request, const float *sound, size_t count, uint32_t rate)'),
     transcribe: f<Hearing>('void *goftar_transcribe(void *goftar, const char *request, const float *sound, size_t count, uint32_t rate)'),
     addVoice: f<Hearing>('void *goftar_add_voice(void *goftar, const char *request, const float *clip, size_t count, uint32_t rate)'),
@@ -181,6 +185,26 @@ export class Goftar {
   async say(text: string, wishes: Wishes = {}): Promise<Speech> {
     const { told, sound } = await this.#call(library().say, this.#handle, requestOf(text, wishes))
     return new Speech(sound, told as Told)
+  }
+
+  /**
+   * Says a text part by part, so that it can be played while the rest is being made: `for await (const part of goftar.stream(text)) …`.
+   * A part is a sentence with the rest behind it, and the times of its words count from its start. With `check: false` the parts are what
+   * the model has just made, a fraction of a second each. Mistakes in the text are told before the first part.
+   */
+  async *stream(text: string, wishes: Wishes = {}): AsyncGenerator<Speech, void, void> {
+    yield* parts<Speech>(async (hear) => {
+      const receive = (part: Pointer) => {
+        const { told, sound } = take(part)
+        return Number(hear(new Speech(sound, told as Told)))
+      }
+      const callback = koffi.register(receive, library().hear)
+      try {
+        await this.#call(library().stream, this.#handle, requestOf(text, wishes), callback, null)
+      } finally {
+        koffi.unregister(callback)
+      }
+    })
   }
 
   /** Makes a recording, or the sound of another model, follow its text: rests, drawn-out words, tags, pitch and level. */

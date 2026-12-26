@@ -1,7 +1,7 @@
 //! What a browser needs of Goftar. The graphics card answers later, so the page goes through the takes of a text by hand.
 #![cfg(target_arch = "wasm32")]
 
-use goftar::core::speech::{follow, Spoken as Said, Takes};
+use goftar::core::speech::{follow, Report, Spoken as Said, Takes};
 use goftar::core::{audio, HeardWord, Language};
 use goftar::{models, pokka, Say};
 use pokka_core::{mimi::MimiEncoder, safetensors::SafeTensors, PokkaFrontend, PokkaModel, WgpuEngine};
@@ -103,6 +103,37 @@ impl Speaker {
         }
         Ok(sound)
     }
+
+    /// Gives `each` what was made while the model goes on; it returns false to stop.
+    pub async fn speak_live(
+        &self,
+        text: String,
+        voice: Vec<f32>,
+        code: String,
+        seed: f64,
+        each: js_sys::Function,
+    ) -> Result<(), JsValue> {
+        let mut hear = |sound: Vec<f32>| {
+            each.call1(&JsValue::NULL, &js_sys::Float32Array::from(&sound[..])).is_ok_and(|goes_on| goes_on.is_truthy())
+        };
+        let language = language(&code)?;
+        let Some(gpu) = &self.gpu else {
+            pokka::speak_live((&self.model, &self.frontend), &voice, &text, language, seed as u64, &mut hear);
+            return Ok(());
+        };
+        let frames = voice.len() / pokka::LATENT_SIZE;
+        let pieces = pokka::pieces(&self.model, &self.frontend, &text, language, seed as u64);
+        for (index, pokka::Piece { tokens, params }) in pieces.into_iter().enumerate() {
+            let mut live = pokka::Live::new(index, &mut hear);
+            // Pokka cannot be stopped inside of a piece on the graphics card, so what comes after a stop is dropped.
+            let add = |part: &[f32]| _ = live.hear(part);
+            gpu.stream_tokens_async(&self.model, &tokens, &voice, frames, &params, None, add).await.map_err(told)?;
+            if !live.finish() {
+                break;
+            }
+        }
+        Ok(())
+    }
 }
 
 fn asked(request: &str) -> Result<Say, JsValue> {
@@ -124,6 +155,24 @@ impl Task {
     pub fn new(request: &str) -> Result<Task, JsValue> {
         let say = asked(request)?;
         Ok(Task { takes: Takes::new(&say.text, say.wishes.clone()).map_err(told)?, say })
+    }
+    /// A text sentence by sentence, for a stream.
+    pub fn parts(request: &str) -> Result<Vec<Task>, JsValue> {
+        let say = asked(request)?;
+        let parts = Takes::parts(&say.text, &say.wishes).map_err(told)?;
+        if !say.check {
+            say.wishes.check_live().map_err(told)?;
+        }
+        Ok(parts.into_iter().map(|takes| Task { takes, say: say.clone() }).collect())
+    }
+    /// The silence behind it.
+    pub fn rest(&self) -> Vec<f32> {
+        self.takes.rest()
+    }
+    /// What is known of a piece that nobody checked.
+    pub fn live_json(&self) -> String {
+        let said = Said { sound: Vec::new(), words: Vec::new(), report: Report::live(self.say.wishes.seed) };
+        Spoken(said).json()
     }
     pub fn language(&self) -> String {
         self.say.wishes.language.code().into()

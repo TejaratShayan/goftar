@@ -49,10 +49,18 @@ async function scenario() {
   step('heard')
   const added = (await goftar.voices()).filter((voice) => voice.added).map(({ name }) => name)
   await goftar.download({ languages: ['fa'] })
+  const text = 'یه روز سرد بود. برف هم می‌اومد. همه خونه بودن.'
+  const sentences = []
+  for await (const part of goftar.stream(text, { takes: 1 })) sentences.push(part.words.length)
+  const live = []
+  const asked = performance.now()
+  for await (const part of goftar.stream(text, { check: false })) live.push([Math.round(performance.now() - asked), part.samples.length])
+  for await (const _ of goftar.stream(text, { check: false })) break
+  step('streamed')
   const running = failed(goftar.say('سلام'))
   goftar.close()
   return {
-    wrong, first, second, added, seen, gpu: !!(await navigator.gpu?.requestAdapter()), heard: heard.text, report: speech.report, words: speech.words,
+    sentences, live, wrong, first, second, added, seen, gpu: !!(await navigator.gpu?.requestAdapter()), heard: heard.text, report: speech.report, words: speech.words,
     seconds: speech.seconds, slower: slow.seconds, copied: { words: copied.words, report: copied.report }, stopped: await running, closed: await failed(goftar.voices()),
   }
 }
@@ -103,6 +111,8 @@ try {
   console.log(JSON.stringify(got, null, 1))
   assert.equal(got.wrong, 'GoftarError: <foo> is not supported')
   assert.ok(got.report.sound)
+  assert.deepEqual(got.sentences, [4, 3, 3])
+  assert.ok(got.live.length > 6)
   assert.match(got.heard, /حالت چطوره/)
   assert.equal(got.words.length, 3)
   assert.ok(got.slower > got.seconds)

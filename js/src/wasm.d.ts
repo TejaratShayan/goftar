@@ -19,9 +19,14 @@ declare module '*/goftar_web.js' {
     use_gpu(): Promise<void>
     voice_of(recording: Float32Array, rate: number): Floats
     speak(text: string, voice: Float32Array, language: string, seed: number): Promise<Floats>
+    /** `each` returns false to stop. */
+    speak_live(text: string, voice: Float32Array, language: string, seed: number, each: (part: Floats) => boolean): Promise<void>
   }
   export class Task {
     constructor(request: string)
+    static parts(request: string): Task[]
+    rest(): Floats
+    live_json(): string
     language(): string
     voice(): string
     mood(): string

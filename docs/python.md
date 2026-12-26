@@ -18,6 +18,13 @@ if not speech.report["sound"]:
     print("listen to it:", speech.report["heard"])
 ```
 
+**While it is still being made**, sentence by sentence, or with `check=False` within a third of a second ([what differs](reference.md#streams)):
+
+```python
+for part in goftar.stream(long_text, takes=1):
+    play(part.samples)                              # leaving the loop stops the rest
+```
+
 **A voice of your own**, with a clip for a mood:
 
 ```python
@@ -48,4 +55,4 @@ goftar.follow('صبر کن<break time="1s"/> من هم میام.', "other.wav", 
 
 `numpy.asarray(speech.samples)` makes an array without copying. In a web server make one `Goftar` when it starts; calls release the GIL, so other threads go on. In `asyncio` use `await asyncio.to_thread(goftar.say, text)`.
 
-[All wishes, tags and the report](reference.md)
+Examples: [a story with several characters and subtitles](../examples/python/story.py), [say what is typed](../examples/python/talk.py). [All wishes, tags and the report](reference.md)

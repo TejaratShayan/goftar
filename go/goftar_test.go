@@ -42,6 +42,21 @@ func TestMistakesAreToldBeforeAnythingIsLoaded(t *testing.T) {
 	}
 }
 
+func TestAStreamTellsMistakesBeforeItsFirstPart(t *testing.T) {
+	g := open(t, Options{Models: t.TempDir(), Offline: true})
+	for told, wishes := range map[string]Wishes{"pitch needs whole": {Check: Of(false), Pitch: 2}, "is missing in": {}} {
+		count := 0
+		for _, err := range g.Stream("یه روز سرد بود. برف هم می‌اومد.", wishes) {
+			if count++; err == nil || !strings.Contains(err.Error(), told) {
+				t.Errorf("%v instead of %s", err, told)
+			}
+		}
+		if count != 1 {
+			t.Errorf("%d answers", count)
+		}
+	}
+}
+
 func TestWAVGivesTheSameSoundBack(t *testing.T) {
 	open(t, Options{})
 	file, err := Sound{[]float32{0, 0.5, -0.5}}.WAV()
@@ -79,6 +94,24 @@ func TestSayAndHear(t *testing.T) {
 	}
 	if !speech.Report.Sound || len(speech.Words) != 3 {
 		t.Errorf("%+v", speech.Report)
+	}
+	sentences, live := 0, 0
+	for part, err := range g.Stream("یه روز سرد بود. برف هم می‌اومد. همه خونه بودن.", Wishes{Takes: 1}) {
+		if err != nil || len(part.Words) == 0 {
+			t.Fatalf("%v %v", part, err)
+		}
+		sentences++
+	}
+	for part, err := range g.Stream("یه روز سرد بود. برف هم می‌اومد. همه خونه بودن.", Wishes{Check: Of(false)}) {
+		if err != nil || len(part.Samples) == 0 {
+			t.Fatal(err)
+		}
+		if live++; live == 4 {
+			break
+		}
+	}
+	if sentences != 3 || live != 4 {
+		t.Errorf("%d sentences, %d pieces", sentences, live)
 	}
 	if err := g.AddVoice("copy", speech.Audio(), Neutral); err != nil {
 		t.Fatal(err)

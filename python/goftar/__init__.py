@@ -11,13 +11,15 @@ from __future__ import annotations
 
 import os
 from array import array
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from queue import SimpleQueue
+from threading import Thread
 from typing import Any, Literal, Union
 
-from ._library import GoftarError, Library, Progress, pointer, request
+from ._library import GoftarError, Hear, Library, Progress, pointer, request
 
 __all__ = ["RATE", "Goftar", "GoftarError", "Language", "Mood", "Sound", "Speech", "Transcript", "Voice", "Word", "version"]
 
@@ -187,6 +189,39 @@ class Goftar:
         fields = dict(locals())
         return _speech(self._library.take(self._library.say(self._handle, _wishes(fields))))
 
+    def stream(self, text: str, **wishes: Any) -> Iterator[Speech]:
+        """Says a text part by part, so that it can be played while the rest is being made. It takes the wishes of ``say``.
+
+        A part is a sentence with the rest behind it, and the times of its words count from its start. With ``check=False`` the
+        parts are what the model has just made, a fraction of a second each. Mistakes in the text are told before the first part.
+        """
+        fields = {name: value for name, value in wishes.items() if name != "pronunciations"}
+        asked = _request({"text": text, **fields}, wishes.get("pronunciations"))
+        parts: SimpleQueue[Speech | BaseException | None] = SimpleQueue()
+        goes_on = True
+
+        def hear(part: int, _: object) -> int:
+            parts.put(_speech(self._library.take(part)))
+            return goes_on
+
+        def run() -> None:
+            try:
+                self._library.take(self._library.stream(self._handle, asked, Hear(hear), None))
+                parts.put(None)
+            except BaseException as error:  # it is raised where the parts are read
+                parts.put(error)
+
+        thread = Thread(target=run, name="goftar", daemon=True)
+        thread.start()
+        try:
+            while (part := parts.get()) is not None:
+                if isinstance(part, BaseException):
+                    raise part
+                yield part
+        finally:
+            goes_on = False
+            thread.join()
+
     def follow(
         self,
         text: str,
@@ -232,5 +267,8 @@ class Goftar:
 
 def _wishes(fields: dict[str, Any]) -> bytes:
     del fields["self"]
-    fields["pronunciations"] = [{"word": word, "use": use} for word, use in (fields.get("pronunciations") or {}).items()]
-    return request(fields)
+    return _request(fields, fields.pop("pronunciations", None))
+
+
+def _request(fields: dict[str, Any], pronunciations: Mapping[str, str] | None) -> bytes:
+    return request({**fields, "pronunciations": [{"word": word, "use": use} for word, use in (pronunciations or {}).items()]})

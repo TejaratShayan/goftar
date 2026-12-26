@@ -676,6 +676,7 @@ name = "goftar-web"
 version = "0.1.0"
 dependencies = [
  "goftar",
+ "js-sys",
  "pokka-core",
  "serde_json",
  "wasm-bindgen",

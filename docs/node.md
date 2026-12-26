@@ -26,6 +26,12 @@ const better = await goftar.follow('صبر کن<break time="1s"/> من هم می
 goftar.close()
 ```
 
+While it is still being made, sentence by sentence, or with `check: false` within a third of a second ([what differs](reference.md#streams)):
+
+```ts
+for await (const part of goftar.stream(longText, { takes: 1 })) play(part.samples) // leaving the loop stops the rest
+```
+
 Speech is made in a thread of its own, so the event loop goes on. Make one `Goftar` when the program starts:
 
 ```ts
@@ -41,6 +47,8 @@ createServer(async (request, response) => {
   }
 }).listen(8080)
 ```
+
+[examples/node](../examples/node/server.mjs) is such a server whose speech plays while it is being made.
 
 `download` takes a `signal` to stop it. In a bundler for the server, leave `goftar` and `koffi` out of the bundle (`external`), because they load a library beside them.
 

@@ -2,6 +2,7 @@
 
 pub mod markup;
 pub mod phonemes;
+pub mod sentences;
 pub mod spelling;
 
 use crate::{HeardWord, Language};

@@ -20,6 +20,7 @@ with Goftar() as goftar:
 - **Speech that is checked.** Several takes are made, a recogniser listens to each, and the best one is given back, with a [report](docs/reference.md#the-report): what was heard, how exact it is, whether it can be used without listening.
 - **Control inside of the text:** silences to the millisecond, pace, pitch and level of single words, emphasis, and exact sounds in IPA, with a [small part of SSML](docs/reference.md#tags-inside-of-a-text).
 - **Control of the whole:** pace, words per minute, pitch, loudness in LUFS, rests of a narrator or a character, letters that are drawn out («خیلیییی»).
+- **Streams:** sentence by sentence with all of this, or raw from the model with the first sound after [0.3 seconds](docs/reference.md#streams).
 - **Any voice** from 3 to 5 seconds of clean speech, and 12 ready ones. One voice may have a clip for each mood.
 - **Times of every word**, for subtitles, highlighting or lip movement.
 - **`follow`** does the same for a recording, or for the speech of any other service: it places rests, tags, pitch and level on it.
@@ -45,6 +46,8 @@ The packages are in the [releases](https://github.com/TejaratShayan/goftar/relea
 | Linux x64 and arm64, macOS arm64 | built and tested by GitHub without the models |
 | Android arm64 | is built; not tried on a phone yet |
 | iOS, Flutter for the web | not supported yet |
+
+[**Example programs**](examples/README.md): a story with characters and subtitles, a speaking web server, a page that works without a server, captions for recordings, and a reading app.
 
 ## What to know before you choose it
 

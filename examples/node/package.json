@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server.mjs" },
+  "dependencies": { "goftar": "https://github.com/TejaratShayan/goftar/releases/download/v0.1.0/goftar-0.1.0.tgz" }
+}

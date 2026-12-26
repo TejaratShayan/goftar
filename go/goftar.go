@@ -14,6 +14,7 @@ package goftar
 
 import (
 	"errors"
+	"iter"
 	"os"
 	"runtime"
 	"sync"
@@ -255,23 +256,51 @@ func (g *Goftar) hear(call func(uintptr, string, *float32, uintptr, uint32) uint
 	}, told)
 }
 
-// The library calls back with a number instead of a Go function, because callbacks of purego are never freed.
-var downloads struct {
+// callbacks gives functions a number for the library to call back with, because callbacks of purego are never freed.
+type callbacks[F any] struct {
 	sync.Mutex
-	next    uintptr
-	reports map[uintptr]func(done, total uint64) bool
+	next  uintptr
+	known map[uintptr]F
 }
-var progress = sync.OnceValue(func() uintptr {
-	return purego.NewCallback(func(done, total uint64, id uintptr) uintptr {
-		downloads.Lock()
-		report := downloads.reports[id]
-		downloads.Unlock()
-		if report(done, total) {
-			return 1
-		}
-		return 0
+
+func (c *callbacks[F]) add(function F) (id uintptr, forget func()) {
+	c.Lock()
+	defer c.Unlock()
+	if c.known == nil {
+		c.known = map[uintptr]F{}
+	}
+	c.next++
+	id = c.next
+	c.known[id] = function
+	return id, func() {
+		c.Lock()
+		defer c.Unlock()
+		delete(c.known, id)
+	}
+}
+func (c *callbacks[F]) get(id uintptr) F {
+	c.Lock()
+	defer c.Unlock()
+	return c.known[id]
+}
+
+func number(goesOn bool) uintptr {
+	if goesOn {
+		return 1
+	}
+	return 0
+}
+
+var (
+	downloads callbacks[func(done, total uint64) bool]
+	progress  = sync.OnceValue(func() uintptr {
+		return purego.NewCallback(func(done, total uint64, id uintptr) uintptr { return number(downloads.get(id)(done, total)) })
 	})
-})
+	streams callbacks[func(part uintptr) bool]
+	hearing = sync.OnceValue(func() uintptr {
+		return purego.NewCallback(func(part, id uintptr) uintptr { return number(streams.get(id)(part)) })
+	})
+)
 
 // Download gets the model files for these languages now, or for both. report may be nil; it stops the download by returning false.
 func (g *Goftar) Download(report func(done, total uint64) bool, languages ...Language) error {
@@ -281,20 +310,10 @@ func (g *Goftar) Download(report func(done, total uint64) bool, languages ...Lan
 	asked := request(map[string]any{"languages": languages})
 	var callback, id uintptr
 	if report != nil {
+		var forget func()
 		callback = progress()
-		downloads.Lock()
-		if downloads.reports == nil {
-			downloads.reports = map[uintptr]func(done, total uint64) bool{}
-		}
-		downloads.next++
-		id = downloads.next
-		downloads.reports[id] = report
-		downloads.Unlock()
-		defer func() {
-			downloads.Lock()
-			delete(downloads.reports, id)
-			downloads.Unlock()
-		}()
+		id, forget = downloads.add(report)
+		defer forget()
 	}
 	_, err := g.call(func(handle uintptr) uintptr { return native.download(handle, asked, callback, id) }, nil)
 	return err
@@ -313,6 +332,53 @@ func (g *Goftar) Say(text string, wishes Wishes) (*Speech, error) {
 		return nil, err
 	}
 	return &Speech{Sound{sound}, told.Words, told.Report}, nil
+}
+
+// Stream says a text part by part, so that it can be played while the rest is being made:
+//
+//	for part, err := range g.Stream(text, goftar.Wishes{}) { … }
+//
+// A part is a sentence with the rest behind it, and the times of its words count from its start. With Check false the parts are what the
+// model has just made, a fraction of a second each. Mistakes in the text are told before the first part; after an error nothing follows.
+func (g *Goftar) Stream(text string, wishes Wishes) iter.Seq2[*Speech, error] {
+	type made struct {
+		speech *Speech
+		err    error
+	}
+	return func(yield func(*Speech, error) bool) {
+		parts, over := make(chan made, 256), make(chan struct{})
+		id, forget := streams.add(func(part uintptr) bool {
+			var told spoken
+			sound, _, err := take(part, &told)
+			speech := &Speech{Sound{sound}, told.Words, told.Report}
+			select {
+			case parts <- made{speech, err}:
+				return true
+			case <-over:
+				return false
+			}
+		})
+		go func() {
+			defer close(parts)
+			defer forget()
+			if _, err := g.call(func(handle uintptr) uintptr { return native.stream(handle, wishes.request(text), hearing(), id) }, nil); err != nil {
+				select {
+				case parts <- made{nil, err}:
+				case <-over:
+				}
+			}
+		}()
+		defer func() {
+			close(over)
+			for range parts { // until the library has stopped
+			}
+		}()
+		for part := range parts {
+			if !yield(part.speech, part.err) {
+				return
+			}
+		}
+	}
 }
 
 // Follow makes a recording, or the sound of another model, follow its text: rests, drawn-out words, tags, pitch and level.

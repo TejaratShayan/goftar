@@ -5,7 +5,9 @@ use goftar_core::{
     text::phonemes::for_pokka,
     Language,
 };
-use pokka_core::{apply_edge_fade, chunking::default_max_tokens, trim_chunk_silence, GenParams, PokkaFrontend, PokkaModel};
+use pokka_core::{
+    apply_edge_fade, chunking::default_max_tokens, trim_chunk_silence, GenParams, PokkaFrontend, PokkaModel, StreamSilenceTrimmer,
+};
 
 pub const LATENT_SIZE: usize = 32;
 /// Seconds of a clip that make the voice; the model does not use more.
@@ -82,6 +84,47 @@ pub fn speak(model: &PokkaModel, frontend: &PokkaFrontend, voice: &[f32], text: 
         append(&mut sound, &model.synthesize_tokens(&tokens, voice, voice.len() / LATENT_SIZE, &params, None).0);
     }
     sound
+}
+
+/// Says a text piece by piece while it is being made; `each` returns false to stop. The level is as the model makes it.
+pub fn speak_live(
+    (model, frontend): (&PokkaModel, &PokkaFrontend),
+    voice: &[f32],
+    text: &str,
+    language: Language,
+    seed: u64,
+    each: &mut dyn FnMut(Vec<f32>) -> bool,
+) -> bool {
+    for (index, Piece { tokens, params }) in pieces(model, frontend, text, language, seed).into_iter().enumerate() {
+        let mut live = Live::new(index, each);
+        model.stream_until(&tokens, voice, voice.len() / LATENT_SIZE, &params, None, |part| live.hear(part));
+        if !live.finish() {
+            return false;
+        }
+    }
+    true
+}
+
+/// One piece that goes out while it is made, without the silence at its ends.
+pub struct Live<'a> {
+    each: &'a mut dyn FnMut(Vec<f32>) -> bool,
+    trimmer: StreamSilenceTrimmer,
+    goes_on: bool,
+}
+impl<'a> Live<'a> {
+    /// `index` is the place of the piece in its text.
+    pub fn new(index: usize, each: &'a mut dyn FnMut(Vec<f32>) -> bool) -> Self {
+        let goes_on = index == 0 || each(vec![0.0; (PAUSE * f64::from(RATE)) as usize]);
+        Self { each, trimmer: StreamSilenceTrimmer::new(EDGE_FADE), goes_on }
+    }
+    /// Tells whether more is wanted.
+    pub fn hear(&mut self, part: &[f32]) -> bool {
+        self.goes_on = self.goes_on && self.trimmer.push(part).is_none_or(&mut *self.each);
+        self.goes_on
+    }
+    pub fn finish(self) -> bool {
+        self.goes_on && self.trimmer.finish().is_none_or(self.each)
+    }
 }
 
 /// Pokka reads phoneme tokens (`<en:k>`, `<fr:e>`) in English and French texts only. Here they may stand between the words of any.

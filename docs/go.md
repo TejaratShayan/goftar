@@ -48,6 +48,19 @@ transcript, err := g.Transcribe(goftar.Audio{Samples: samples, Rate: 16000}, gof
 better, err := g.Follow(`صبر کن<break time="1s"/> من هم میام.`, clip, goftar.Wishes{})
 ```
 
+While it is still being made, sentence by sentence, or with `Check: goftar.Of(false)` within a third of a second ([what differs](reference.md#streams)):
+
+```go
+for part, err := range g.Stream(text, goftar.Wishes{Takes: 1}) {
+	if err != nil {
+		return err
+	}
+	play(part.Samples) // leaving the loop stops the rest
+}
+```
+
+[An example that writes subtitles](../examples/go/captions/main.go).
+
 In `Wishes` a zero means "the default". Where zero itself is a wish the field is a pointer: `goftar.Wishes{Rests: goftar.Of(0.0), Check: goftar.Of(false)}`. `KeepLoudness: true` leaves the level alone.
 
 One `Goftar` serves all goroutines. `g.Download(func(done, total uint64) bool { … }, goftar.Persian)` gets the models before the first request; return `false` to stop. [All wishes, tags and the report](reference.md)

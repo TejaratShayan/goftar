@@ -124,3 +124,45 @@ fn wishes_out_of_range_are_refused() {
 fn a_misspelt_wish_is_refused() {
     assert!(serde_json::from_str::<Wishes>(r#"{"takess": 3}"#).is_err());
 }
+
+fn sentences(text: &str) -> Vec<&str> {
+    goftar_core::text::sentences::sentences(text, true)
+}
+
+#[test]
+fn a_stream_is_cut_between_sentences() {
+    let text = "سلام! حالت چطوره؟ امروز ۳.۵ کیلو سیب خریدم. تو چی خریدی؟";
+    assert_eq!(sentences(text), ["سلام! حالت چطوره؟", "امروز ۳.۵ کیلو سیب خریدم.", "تو چی خریدی؟"]);
+    assert_eq!(sentences("یه خط بلند اینجاست\nو یکی دیگه هم اینجا"), ["یه خط بلند اینجاست\n", "و یکی دیگه هم اینجا"]);
+    assert_eq!(sentences("همه رفتن توی خونه. نه!"), ["همه رفتن توی خونه. نه!"], "a last word goes with what is before it");
+    assert_eq!(sentences("سلام"), ["سلام"]);
+}
+
+#[test]
+fn a_tag_around_sentences_keeps_them_together() {
+    let around = r#"<prosody rate="80%">یه روز سرد بود. برف هم می‌اومد.</prosody> همه خونه بودن امروز."#;
+    assert_eq!(sentences(around).len(), 2);
+    let between = "یه روز سرد بود. <break time=\"1.5s\"/> برف هم می‌اومد.";
+    assert_eq!(sentences(between), ["یه روز سرد بود.", "برف هم می‌اومد."]);
+}
+
+#[test]
+fn the_parts_of_a_stream_rest_as_the_whole_text_does() {
+    use goftar_core::speech::Takes;
+    let rests = |text: &str, wishes: &Wishes| -> Vec<f64> {
+        Takes::parts(text, wishes).unwrap().iter().map(|part| seconds(&part.rest())).collect()
+    };
+    let teller = Wishes { teller: true, ..Wishes::default() };
+    assert_eq!(rests("یه روز سرد بود. برف هم می‌اومد؟ همه خونه بودن.", &teller), [0.5, 0.65, 0.0]);
+    let tagged = "یه روز سرد بود. <break time=\"1.5s\"/> برف هم می‌اومد.";
+    assert_eq!(rests(tagged, &teller), [1.5, 0.0]);
+    // Numbers become several words, which must not shift the rests.
+    assert_eq!(rests("من ۲۵ تا سیب دارم. تو چند تا داری؟ بگو ببینم چندتاست.", &teller), [0.5, 0.65, 0.0]);
+    assert!(Takes::parts("یه روز سرد بود. <foo>برف هم می‌اومد.", &teller).is_err(), "a mistake is told before the first part");
+}
+
+#[test]
+fn what_needs_whole_sentences_is_refused_while_the_model_speaks() {
+    assert!(Wishes::default().check_live().is_ok());
+    assert!(Wishes { pitch: 2.0, ..Wishes::default() }.check_live().unwrap_err().starts_with("pitch needs"));
+}

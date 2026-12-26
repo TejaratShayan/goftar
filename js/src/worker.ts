@@ -1,5 +1,5 @@
 /** Runs the models beside the page. Calls are done one after another. */
-import type { Call, Methods, Name, Reply } from './calls.js'
+import type { Call, Methods, Name, Reply, Spoken, Stop } from './calls.js'
 import { Files, type File } from './files.js'
 import { HEARS, TinyAsr } from './tinyasr.js'
 import { GoftarError, RATE, type Language, type Mood, type OnProgress, type Samples, type Told, type Voice, type Word } from './types.js'
@@ -11,6 +11,12 @@ const listeners = new Map<Language, Promise<TinyAsr>>()
 /** Voices by name, then by mood. Those of Pokka are neutral and appear here at their first use. */
 const voices = new Map<string, Map<Mood, Float32Array>>()
 let progress: OnProgress = () => undefined
+let tell: (part: Spoken) => void = () => undefined
+/** The call that runs, and the last one that was stopped. */
+let current = 0
+let stopped = 0
+/** Lets the message come in that stops a stream. */
+const breathe = () => new Promise<void>((resolve) => setTimeout(resolve))
 
 const list = (kind: Parameters<typeof wasm.files>[0], code = '') => JSON.parse(wasm.files(kind, code)) as File[]
 /** Picks by ending, so that the order in the library does not matter. */
@@ -77,6 +83,16 @@ function result(spoken: wasm.Spoken) {
   return answer
 }
 
+async function made(task: wasm.Task, pokka: wasm.Speaker, voice: Float32Array): Promise<Spoken> {
+  const language = task.language() as Language
+  for (let seed = task.next_seed(); seed !== undefined; seed = task.next_seed()) {
+    const samples = await pokka.speak(task.for_model(), voice, language, seed)
+    const heard = task.check() && samples.length ? JSON.stringify(await wordsOf({ samples, rate: RATE }, language)) : undefined
+    task.add(seed, samples, heard)
+  }
+  return result(task.finish())
+}
+
 const methods: Methods = {
   async open(folder) {
     files = new Files(folder)
@@ -88,15 +104,27 @@ const methods: Methods = {
   },
   async say(request) {
     const task = new wasm.Task(request)
-    const language = task.language() as Language
     const voice = await voiceOf(task.voice(), task.mood() as Mood)
-    const pokka = await speaking()
-    for (let seed = task.next_seed(); seed !== undefined; seed = task.next_seed()) {
-      const samples = await pokka.speak(task.for_model(), voice, language, seed)
-      const heard = task.check() && samples.length ? JSON.stringify(await wordsOf({ samples, rate: RATE }, language)) : undefined
-      task.add(seed, samples, heard)
+    return made(task, await speaking(), voice)
+  },
+  async stream(request) {
+    const tasks = wasm.Task.parts(request)
+    const id = current
+    const goesOn = () => stopped !== id
+    for (const task of tasks) {
+      const voice = await voiceOf(task.voice(), task.mood() as Mood)
+      const pokka = await speaking()
+      if (!goesOn()) return
+      if (task.check()) tell(await made(task, pokka, voice))
+      else {
+        const live = (sound: Float32Array<ArrayBuffer>) => (tell({ sound, told: JSON.parse(task.live_json()) as Told }), goesOn())
+        await pokka.speak_live(task.for_model(), voice, task.language(), task.next_seed()!, live)
+        const rest = task.rest()
+        if (rest.length && goesOn()) live(rest)
+        task.free()
+      }
+      await breathe()
     }
-    return result(task.finish())
   },
   async follow(request, recording, language) {
     const heard = await wordsOf(recording, language)
@@ -124,10 +152,17 @@ const methods: Methods = {
 }
 
 let queue: Promise<unknown> = Promise.resolve()
-self.onmessage = ({ data: { id, name, args } }: MessageEvent<Call>) => {
-  const reply = (answer: { result: unknown } | { error: string } | { progress: Parameters<OnProgress> }) => self.postMessage({ id, ...answer } satisfies Reply)
+self.onmessage = ({ data }: MessageEvent<Call | Stop>) => {
+  if ('stop' in data) {
+    stopped = data.stop
+    return
+  }
+  const { id, name, args } = data
+  const reply = (answer: { result: unknown } | { part: Spoken } | { error: string } | { progress: Parameters<OnProgress> }) => self.postMessage({ id, ...answer } satisfies Reply)
   queue = queue.then(async () => {
     progress = (...bytes) => reply({ progress: bytes })
+    tell = (part) => reply({ part })
+    current = id
     try {
       const method = methods[name as Name] as (...args: unknown[]) => Promise<unknown>
       reply({ result: await method(...args) })

@@ -10,6 +10,8 @@ typedef Handle = Pointer<Void>;
 typedef Result = Pointer<Void>;
 typedef Progress = Int Function(Uint64 done, Uint64 total, Pointer<Void> context);
 
+typedef Hear = Int Function(Result part, Pointer<Void> context);
+
 @Native<Pointer<Utf8> Function()>(symbol: 'goftar_version')
 external Pointer<Utf8> version();
 @Native<Handle Function(Pointer<Utf8>, Pointer<Result>)>(symbol: 'goftar_open')
@@ -20,6 +22,8 @@ external void close(Handle goftar);
 external Result download(Handle goftar, Pointer<Utf8> request, Pointer<NativeFunction<Progress>> progress, Pointer<Void> context);
 @Native<Result Function(Handle, Pointer<Utf8>)>(symbol: 'goftar_say')
 external Result say(Handle goftar, Pointer<Utf8> request);
+@Native<Result Function(Handle, Pointer<Utf8>, Pointer<NativeFunction<Hear>>, Pointer<Void>)>(symbol: 'goftar_stream')
+external Result stream(Handle goftar, Pointer<Utf8> request, Pointer<NativeFunction<Hear>> hear, Pointer<Void> context);
 @Native<Result Function(Handle, Pointer<Utf8>, Pointer<Float>, Size, Uint32)>(symbol: 'goftar_follow')
 external Result follow(Handle goftar, Pointer<Utf8> request, Pointer<Float> sound, int count, int rate);
 @Native<Result Function(Handle, Pointer<Utf8>, Pointer<Float>, Size, Uint32)>(symbol: 'goftar_transcribe')

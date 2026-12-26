@@ -8,7 +8,8 @@
  * audio.src = URL.createObjectURL(speech.blob())
  * ```
  */
-import type { Call, Methods, Name, Reply } from './calls.js'
+import type { Call, Methods, Name, Reply, Spoken, Stop } from './calls.js'
+import { parts } from './parts.js'
 import {
   GoftarError,
   RATE,
@@ -55,7 +56,7 @@ function mono(buffer: AudioBuffer): Samples {
 /** Opens the models when they are first needed, and downloads them (about 560 MB) when the browser has not kept them. */
 export class Goftar {
   readonly #worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module', name: 'goftar' })
-  readonly #calls = new Map<number, { resolve(value: unknown): void; reject(error: Error): void; onProgress?: OnProgress | undefined }>()
+  readonly #calls = new Map<number, { resolve(value: unknown): void; reject(error: Error): void; onProgress?: OnProgress | undefined; onPart?: ((part: Spoken) => void) | undefined }>()
   readonly #onProgress?: OnProgress | undefined
   readonly #opened: Promise<void>
   #next = 1
@@ -67,6 +68,7 @@ export class Goftar {
       const call = this.#calls.get(data.id)
       if (!call) return
       if ('progress' in data) return call.onProgress?.(...data.progress)
+      if ('part' in data) return call.onPart?.(data.part)
       this.#calls.delete(data.id)
       if ('error' in data) call.reject(new GoftarError(data.error))
       else call.resolve(data.result)
@@ -126,6 +128,24 @@ export class Goftar {
   async say(text: string, wishes: Wishes = {}): Promise<Speech> {
     const { sound, told } = await this.#call('say', requestOf(text, wishes))
     return new Speech(sound, told)
+  }
+
+  /**
+   * Says a text part by part, so that it can be played while the rest is being made: `for await (const part of goftar.stream(text)) …`.
+   * A part is a sentence with the rest behind it, and the times of its words count from its start. With `check: false` the parts are what
+   * the model has just made, a fraction of a second each. Mistakes in the text are told before the first part.
+   */
+  async *stream(text: string, wishes: Wishes = {}): AsyncGenerator<Speech, void, void> {
+    await this.#opened
+    let id = 0
+    const stop = () => this.#closed || this.#worker.postMessage({ stop: id } satisfies Stop)
+    yield* parts<Speech>((hear) => {
+      const running = this.#send('stream', this.#onProgress, requestOf(text, wishes))
+      id = this.#next - 1
+      const call = this.#calls.get(id)
+      if (call) call.onPart = ({ sound, told }) => void hear(new Speech(sound, told))
+      return running
+    }, stop)
   }
 
   /** Makes a recording, or the sound of another model, follow its text: rests, drawn-out words, tags, pitch and level. */

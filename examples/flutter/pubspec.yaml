@@ -1,0 +1,14 @@
+name: goftar_reader
+description: Reads a text aloud and lights up each word.
+publish_to: none
+version: 0.1.0
+environment:
+  sdk: ^3.10.0
+dependencies:
+  flutter: { sdk: flutter }
+  audioplayers: ^6.5.0
+  goftar:
+    git: { url: https://github.com/TejaratShayan/goftar, path: dart, ref: v0.1.0 }
+  path_provider: ^2.1.5
+flutter:
+  uses-material-design: true

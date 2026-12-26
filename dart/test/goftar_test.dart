@@ -14,6 +14,8 @@ void main() {
     await expectLater(goftar.say('<foo>سلام'), tells('<foo> is not supported'));
     await expectLater(goftar.say('سلام'), tells('is missing in'));
     await expectLater(goftar.download().drain<void>(), tells('is missing in'));
+    await expectLater(goftar.stream('سلام').first, tells('is missing in'));
+    await expectLater(goftar.stream('سلام', const Wishes(check: false, pitch: 2)).first, tells('pitch needs whole'));
     goftar.close();
     goftar.close();
     await expectLater(goftar.say('سلام'), tells('closed'));
@@ -32,6 +34,11 @@ void main() {
     final speech = await goftar.say('سلام! حالت چطوره؟', const Wishes(takes: 1));
     expect(speech.report.sound, isTrue);
     expect(speech.words, hasLength(3));
+    const text = 'یه روز سرد بود. برف هم می‌اومد. همه خونه بودن.';
+    final sentences = await goftar.stream(text, const Wishes(takes: 1)).toList();
+    expect([for (final part in sentences) part.words.length], [4, 3, 3]);
+    final live = await goftar.stream(text, const Wishes(check: false)).take(4).toList();
+    expect(live, everyElement(predicate<Speech>((part) => part.samples.isNotEmpty)));
     await goftar.addVoice('copy', speech);
     expect(goftar.voices.where((voice) => voice.added).map((voice) => voice.name), ['copy']);
     final (copied, slow) = await (

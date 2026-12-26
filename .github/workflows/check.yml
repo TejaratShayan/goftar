@@ -24,7 +24,7 @@ jobs:
       - uses: dart-lang/setup-dart@v1
       - name: Go
         working-directory: go
-        run: test -z "$(gofmt -l .)" && go vet ./... && GOFTAR_LIBRARY=$PWD/../target/release/libgoftar.so go test ./...
+        run: test -z "$(gofmt -l .)" && go vet ./... && GOFTAR_LIBRARY=$PWD/../target/release/libgoftar.so go test ./... && cd ../examples/go && go vet ./...
       - name: Node.js
         working-directory: js
         run: npm ci && npm test

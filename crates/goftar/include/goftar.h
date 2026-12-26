@@ -31,6 +31,10 @@ GoftarResult *goftar_download(const Goftar *goftar, const char *request, int (*p
 
 /* {"text": "…", "voice": "…", …} gives a sound and {"rate", "words", "report"}. */
 GoftarResult *goftar_say(const Goftar *goftar, const char *request);
+/* The same part by part, so that it can be played while the rest is being made. hear gets one part after another and frees it with
+ * goftar_result_free; it returns 0 to stop, and may not call this Goftar. With "check": true (default) a part is a sentence, with false it is
+ * what the model has just made. The answer has no sound. */
+GoftarResult *goftar_stream(const Goftar *goftar, const char *request, int (*hear)(GoftarResult *part, void *context), void *context);
 /* The same for a sound that exists already. */
 GoftarResult *goftar_follow(const Goftar *goftar, const char *request, const float *sound, size_t count, uint32_t rate);
 /* {"language": "fa"} gives {"text", "words"}. */

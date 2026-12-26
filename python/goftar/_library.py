@@ -13,12 +13,15 @@ from typing import Any
 _floats = ctypes.POINTER(ctypes.c_float)
 Progress = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_void_p)
 
+Hear = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+
 _FUNCTIONS: dict[str, tuple[Any, list[Any]]] = {
     "version": (ctypes.c_char_p, []),
     "open": (ctypes.c_void_p, [ctypes.c_char_p, ctypes.POINTER(ctypes.c_void_p)]),
     "close": (None, [ctypes.c_void_p]),
     "download": (ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_char_p, Progress, ctypes.c_void_p]),
     "say": (ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_char_p]),
+    "stream": (ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_char_p, Hear, ctypes.c_void_p]),
     "follow": (ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_char_p, _floats, ctypes.c_size_t, ctypes.c_uint32]),
     "transcribe": (ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_char_p, _floats, ctypes.c_size_t, ctypes.c_uint32]),
     "add_voice": (ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_char_p, _floats, ctypes.c_size_t, ctypes.c_uint32]),

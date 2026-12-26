@@ -13,7 +13,9 @@ use crate::prosody::{phrasing_of, score_of, Manner, Phrasing, Score};
 use crate::text::{
     letters,
     markup::{self, Marked, Span, Wish, WORD},
-    normalize, similarity,
+    normalize,
+    sentences::sentences,
+    similarity,
     spelling::{respell, undrawn, with_breaths, Replacement},
     spoken_numbers,
 };
@@ -89,6 +91,18 @@ impl Wishes {
         within("loudness", self.loudness.unwrap_or(-18.0), -50.0, -5.0)?;
         within("takes", self.takes.into(), 1.0, 20.0)
     }
+    /// Fails when something is asked that can only be done to a whole sentence, not while the model is still speaking.
+    pub fn check_live(&self) -> Result<(), String> {
+        let asked = [
+            ("speed", self.speed.is_some()),
+            ("words_per_minute", self.words_per_minute.is_some()),
+            ("pitch", self.pitch != 0.0),
+        ];
+        match asked.iter().find(|(_, asked)| *asked) {
+            Some((name, _)) => Err(format!("{name} needs whole sentences: stream with check on, or leave {name} out")),
+            None => Ok(()),
+        }
+    }
 }
 
 /// What was found out about the take that was chosen.
@@ -111,6 +125,12 @@ pub struct Report {
     pub traits: Traits,
     /// What could not be done as it was asked.
     pub warnings: Vec<String>,
+}
+impl Report {
+    /// Of a sound that goes out while the model still speaks, so nothing was found out about it.
+    pub fn live(seed: u64) -> Self {
+        Self { seed, tried: 1, speed: 1.0, ..Self::default() }
+    }
 }
 #[derive(Clone, Debug)]
 pub struct Spoken {
@@ -242,6 +262,8 @@ fn assess(prepared: &Prepared, sound: Vec<f32>, heard: Option<Vec<HeardWord>>, s
 
 const MORE: u32 = 3; // takes that are made beyond what was asked for when some are not good
 
+const LEAST_REST: f64 = 0.11; // seconds between two parts of a stream
+
 /// The takes of a text: tells which one to make next, compares them, and makes the best one follow the text. Whoever has a model that
 /// answers later, as in a browser, goes through it by hand; [`say`] is for the others.
 pub struct Takes {
@@ -250,10 +272,34 @@ pub struct Takes {
     tried: u32,
     good: u32,
     best: Option<Take>,
+    /// Seconds of silence behind it.
+    rest: f64,
 }
 impl Takes {
     pub fn new(text: &str, wishes: Wishes) -> Result<Self, String> {
-        Ok(Self { prepared: prepare(text, &wishes)?, wishes, tried: 0, good: 0, best: None })
+        Ok(Self { prepared: prepare(text, &wishes)?, wishes, tried: 0, good: 0, best: None, rest: 0.0 })
+    }
+    /// A text sentence by sentence, for a stream. Each one ends with the rest that the whole text has there. Mistakes anywhere in the text
+    /// are told now, not in the middle of the speech.
+    pub fn parts(text: &str, wishes: &Wishes) -> Result<Vec<Self>, String> {
+        let whole = prepare(text, wishes)?.score;
+        let mut parts = sentences(text, wishes.markup)
+            .into_iter()
+            .map(|part| Self::new(part, wishes.clone()))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut words = 0;
+        for part in &mut parts {
+            words += part.prepared.score.words.len();
+            if words < whole.words.len() {
+                part.rest =
+                    whole.rests.iter().find(|rest| rest.after + 1 == words).map_or(0.0, |rest| rest.seconds).max(LEAST_REST);
+            }
+        }
+        Ok(parts)
+    }
+    /// The silence behind it, as samples.
+    pub fn rest(&self) -> Vec<f32> {
+        vec![0.0; (self.rest * HZ) as usize]
     }
     /// What the model reads.
     pub fn for_model(&self) -> &str {
@@ -279,18 +325,23 @@ impl Takes {
     pub fn finish(self) -> Result<Spoken, String> {
         let mut take = self.best.ok_or("The model made no sound")?;
         take.report.tried = self.tried;
-        Ok(finish(&self.prepared, take, &self.wishes))
+        let mut spoken = finish(&self.prepared, take, &self.wishes);
+        spoken.sound.resize(spoken.sound.len() + (self.rest * HZ) as usize, 0.0);
+        Ok(spoken)
+    }
+    /// Makes all the takes that are needed.
+    pub fn run(mut self, speaker: &dyn Speaker, listener: Option<&dyn Listener>) -> Result<Spoken, String> {
+        while let Some(seed) = self.next_seed() {
+            let sound = speaker.speak(self.for_model(), seed)?;
+            let heard = listener.filter(|_| !sound.is_empty()).map(|listener| listener.words(&sound)).transpose()?;
+            self.add(seed, sound, heard);
+        }
+        self.finish()
     }
 }
 
 pub fn say(text: &str, wishes: &Wishes, speaker: &dyn Speaker, listener: Option<&dyn Listener>) -> Result<Spoken, String> {
-    let mut takes = Takes::new(text, wishes.clone())?;
-    while let Some(seed) = takes.next_seed() {
-        let sound = speaker.speak(takes.for_model(), seed)?;
-        let heard = listener.filter(|_| !sound.is_empty()).map(|listener| listener.words(&sound)).transpose()?;
-        takes.add(seed, sound, heard);
-    }
-    takes.finish()
+    Takes::new(text, wishes.clone())?.run(speaker, listener)
 }
 
 /// Makes a sound that exists already follow its text: a recording, or the work of any other speech model.

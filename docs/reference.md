@@ -7,6 +7,7 @@ All languages have the same functions and the same wishes. Names follow the habi
 | Function | Gives |
 |---|---|
 | `say(text, wishes)` | a sound of 24 kHz, the [times of its words](#words) and a [report](#the-report) |
+| `stream(text, wishes)` | the same [part by part](#streams), to be played while the rest is being made |
 | `follow(text, recording, wishes)` | the same for a sound that exists already |
 | `transcribe(recording, language)` | the text and the times of its words |
 | `add_voice(name, clip, mood)` | a voice of a recording; kept until the program ends |
@@ -37,6 +38,25 @@ One `Goftar` can be used from several threads. It makes one sentence at a time, 
 A wish that is not known or out of range is an error that says what is allowed.
 
 `follow` ignores `voice`, `takes`, `seed` and `check`.
+
+## Streams
+
+`stream` takes the wishes of `say` and gives sounds one after another. Played without a gap they are the whole text.
+
+| | `check: true` (default) | `check: false` |
+|---|---|---|
+| A part is | a sentence, with the rest behind it | what the model has just made, about a third of a second |
+| Checked, best of several takes | yes | no, one take |
+| Tags | all; a tag around several sentences keeps them in one part | only `<phoneme>`, and `<break>` between two sentences |
+| `speed`, `words_per_minute`, `pitch` | yes | refused |
+| `loudness` | yes, for every sentence | as the model makes it |
+| `words` | yes, counted from the start of the part | none |
+| First sound of a short text, on the computer where it was made | 1.5 s with one take, 5 s with two | 0.3 s |
+
+- Sentences of one or two words come together with their neighbour.
+- A mistake in the text or in a wish is told before the first part.
+- Whoever stops reading stops the work: at once with `check: false` (in the browser after the sentence), otherwise after the sentence.
+- With `check: true` a computer without a graphics card may need longer for a sentence than it takes to play the one before. Then a rest gets longer; ask for `takes: 1`, or wait for two parts before you start.
 
 ## Tags inside of a text
 

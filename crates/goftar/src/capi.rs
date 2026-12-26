@@ -124,6 +124,25 @@ pub unsafe extern "C" fn goftar_say(goftar: *const Goftar, request: *const c_cha
     answer(|| Ok(spoken(known(goftar)?.say(&read::<Say>(request)?)?)))
 }
 
+/// A part of the speech, which the receiver frees, and what was given to `goftar_stream`. It returns 0 to stop.
+pub type Hear = Option<unsafe extern "C" fn(*mut GoftarResult, *mut c_void) -> c_int>;
+
+/// # Safety
+/// As for `goftar_say`; `hear` is called with `context` from this thread until the call is over, and does not call Goftar itself.
+#[no_mangle]
+pub unsafe extern "C" fn goftar_stream(
+    goftar: *const Goftar,
+    request: *const c_char,
+    hear: Hear,
+    context: *mut c_void,
+) -> *mut GoftarResult {
+    answer(|| {
+        let hear = hear.ok_or("Nobody hears the stream")?;
+        known(goftar)?.stream(&read::<Say>(request)?, &mut |part| hear(answer(|| Ok(spoken(part))), context) != 0)?;
+        Ok((Vec::new(), Value::Null))
+    })
+}
+
 /// # Safety
 /// As for `goftar_say`; `sound` points to `count` floats.
 #[no_mangle]
@@ -139,7 +158,7 @@ pub unsafe extern "C" fn goftar_follow(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Hear {
+struct Recording {
     #[serde(default)]
     language: Language,
 }
@@ -154,7 +173,7 @@ pub unsafe extern "C" fn goftar_transcribe(
     rate: u32,
 ) -> *mut GoftarResult {
     answer(|| {
-        let words = known(goftar)?.transcribe(samples(sound, count), rate, read::<Hear>(request)?.language)?;
+        let words = known(goftar)?.transcribe(samples(sound, count), rate, read::<Recording>(request)?.language)?;
         let text = words.iter().map(|word| word.text.as_str()).collect::<Vec<_>>().join(" ");
         Ok((Vec::new(), json!({ "text": text, "words": words })))
     })

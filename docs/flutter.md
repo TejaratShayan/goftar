@@ -37,6 +37,16 @@ final heard = await goftar.transcribe(Audio(samples, rate: 16000)); // Float32Li
 final better = await goftar.follow('صبر کن<break time="1s"/> من هم میام.', clip);
 ```
 
+While it is still being made, sentence by sentence, or with `check: false` within a third of a second ([what differs](reference.md#streams)):
+
+```dart
+await for (final part in goftar.stream(text, const Wishes(takes: 1))) {
+  await play(part); // the next one is made meanwhile; leaving the loop stops the rest
+}
+```
+
+[An app that reads a text aloud and lights up each word](../examples/flutter/lib/main.dart).
+
 `speech.words` has the `Duration` of each word, to light it up while the sound plays.
 
 **On phones:** the models need about 530 MB of storage and more than that of memory while they work. Download them over Wi-Fi, after asking. Android apps need `<uses-permission android:name="android.permission.INTERNET"/>` for the download.

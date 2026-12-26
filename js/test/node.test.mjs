@@ -23,6 +23,13 @@ test('mistakes are told before anything is loaded', async () => {
   assert.throws(() => new Goftar({ modells: '' }), /unknown field/)
 })
 
+test('a stream tells mistakes before its first part', async () => {
+  using goftar = new Goftar({ models: empty(), offline: true })
+  const text = 'یه روز سرد بود. برف هم می‌اومد.'
+  await assert.rejects(goftar.stream(text, { check: false, pitch: 2 }).next(), /pitch needs whole/)
+  await assert.rejects(goftar.stream(text).next(), /is missing in/)
+})
+
 test('a closed one is not used', async () => {
   const goftar = new Goftar()
   goftar.close()
@@ -41,6 +48,15 @@ test('says, hears, copies a voice and follows a text', { skip: !models && 'GOFTA
   assert.ok(speech.report.sound)
   assert.equal(speech.report.missedRests, 0)
   assert.equal(speech.words.length, 3)
+  const text = 'یه روز سرد بود. برف هم می‌اومد. همه خونه بودن.'
+  const sentences = await Array.fromAsync(goftar.stream(text, { takes: 1 }))
+  assert.deepEqual(sentences.map(({ words }) => words.length), [4, 3, 3])
+  let live = 0
+  for await (const part of goftar.stream(text, { check: false })) {
+    assert.ok(part.samples.length)
+    if (++live === 4) break
+  }
+  assert.equal(live, 4)
   const file = join(empty(), 'hello.wav')
   await speech.save(file)
   assert.match((await goftar.transcribe(file)).text, /حالت چطوره/)

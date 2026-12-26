@@ -156,19 +156,34 @@ class Goftar {
 
   /// Gets the model files for these languages now. The stream tells how many bytes of how many are there; who stops listening stops the
   /// download, and the next one goes on where it was.
-  Stream<({int done, int total})> download({Set<Language> languages = const {Language.fa, Language.en}}) async* {
+  Stream<({int done, int total})> download({Set<Language> languages = const {Language.fa, Language.en}}) {
     final request = jsonEncode({
       'languages': [for (final language in languages) language.name],
     });
+    return _parts((handle, goesOn, tell) => _download(handle, request, goesOn, tell));
+  }
+
+  /// Says a text part by part, so that it can be played while the rest is being made.
+  ///
+  /// A part is a sentence with the rest behind it, and the times of its words count from its start. With [Wishes.check] false the parts are
+  /// what the model has just made, a fraction of a second each. Mistakes in the text are told before the first part. Who stops listening
+  /// stops the speech.
+  Stream<Speech> stream(String text, [Wishes wishes = const Wishes()]) {
+    final request = jsonEncode(wishes.toRequest(text));
+    return _parts((handle, goesOn, tell) => _stream(handle, request, goesOn, tell));
+  }
+
+  /// What a call sends to a port while it runs. The number at the address becomes 0 when nobody listens any more.
+  Stream<T> _parts<T>(Future<void> Function(int handle, int goesOn, SendPort tell) run) async* {
     final goesOn = calloc<Int32>()..value = 1;
     final port = ReceivePort();
     final (address, tell) = (goesOn.address, port.sendPort);
-    final over = _keep((handle) => _download(handle, request, address, tell)).whenComplete(port.close);
+    final over = _keep((handle) => run(handle, address, tell)).whenComplete(port.close);
     // An error is thrown below, after the last message.
     over.ignore();
     try {
       await for (final message in port) {
-        yield message as ({int done, int total});
+        yield message as T;
       }
       await over;
     } finally {
@@ -177,6 +192,23 @@ class Goftar {
       calloc.free(goesOn);
     }
   }
+
+  static Future<void> _stream(int handle, String request, int goesOn, SendPort tell) => Isolate.run(() {
+    final goes = Pointer<Int32>.fromAddress(goesOn);
+    final callback = NativeCallable<native.Hear>.isolateLocal((native.Result part, Pointer<Void> _) {
+      tell.send(_spoken(_take(part)));
+      return goes.value;
+    }, exceptionalReturn: 0);
+    try {
+      using(
+        (arena) => _take(
+          native.stream(Pointer.fromAddress(handle), request.toNativeUtf8(allocator: arena), callback.nativeFunction, nullptr),
+        ),
+      );
+    } finally {
+      callback.close();
+    }
+  });
 
   static Future<void> _download(int handle, String request, int goesOn, SendPort tell) => Isolate.run(() {
     final goes = Pointer<Int32>.fromAddress(goesOn);
